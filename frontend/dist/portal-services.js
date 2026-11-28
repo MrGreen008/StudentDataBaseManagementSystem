@@ -15,7 +15,7 @@ function studentServicePanels(dashboard, account) {
     academicSection(dashboard, 'Student requests', content => serviceRequestsPanel(content, true));
     academicSection(dashboard, 'Office guidance', content => serviceOfficesPanel(content, true));
   } else if (account.role === 'STUDENT') {
-    academicSection(dashboard, 'Results', resultsPanel);
+    academicSection(dashboard, 'Results', studentResultsPanel);
     academicSection(dashboard, 'Student requests', content => serviceRequestsPanel(content, false));
     academicSection(dashboard, 'Help & offices', content => serviceOfficesPanel(content, false));
   }
@@ -152,26 +152,6 @@ function configureScore(input, maximum, required) {
   input.max = maximum;
   input.step = '0.01';
   input.required = required;
-}
-
-function resultsPanel(content) {
-  const area = element('div'), table = element('div');
-  content.append(area, table);
-  async function load() {
-    const [results, requests] = await Promise.all([request('/api/student/results'), request('/api/student/services/requests')]);
-    const pending = new Set(requests.filter(row => ['SUBMITTED', 'IN_REVIEW'].includes(row.state)).map(row => row.exam_id));
-    area.replaceChildren();
-    renderTable(table, results.map(row => ({...row, published: campusLabel(row.released_at),
-      last_updated: campusLabel(row.updated_at), outcome: row.outcome === 'PASS' ? 'Pass' : 'Fail'})), choose, {
-      fields: ['title', 'course', 'score', 'max_score', 'pass_score', 'outcome', 'published', 'last_updated'],
-      actionLabel: row => pending.has(row.exam_id) ? null : 'Request review',
-      emptyMessage: 'No results have been published for you yet.'
-    });
-  }
-  function choose(row) {
-    submitServiceRequest(area, 'REVALUATION', row.exam_id, row.title, load, ['REVALUATION', 'RESULT_CORRECTION']);
-  }
-  return load;
 }
 
 function submitServiceRequest(area, kind, examId, title, refresh, kinds = [kind]) {

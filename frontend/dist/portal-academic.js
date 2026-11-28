@@ -55,11 +55,16 @@ function academicEditor(area, title, fields, values, save) {
 }
 function academicPanels(dashboard, account) {
   const api = '/api/' + account.role.toLowerCase() + '/academic';
-  if (account.role !== 'FACULTY') {
-    academicSection(dashboard, 'Enrollments', content => enrollmentPanel(content, api, account.role === 'ADMIN'));
+  if (account.role === 'STUDENT') {
+    academicSection(dashboard, 'Enrollments', content => studentCurriculumPanel(content, true));
+    academicSection(dashboard, 'Timetable', studentTimetablePanel);
+    academicSection(dashboard, 'Attendance', studentAttendancePanel);
+    academicSection(dashboard, 'Academic bulletins', studentBulletinPanel);
+    return;
   }
+  if (account.role === 'ADMIN') academicSection(dashboard, 'Enrollments', content => enrollmentPanel(content, api, true));
   academicSection(dashboard, 'Timetable', content => timetablePanel(content, api, account.role));
-  academicSection(dashboard, 'Attendance', content => attendancePanel(content, api, account.role));
+  academicSection(dashboard, 'Attendance', content => attendancePanel(content, api));
   if (account.role !== 'STUDENT') {
     academicSection(dashboard, 'Faculty availability', content => availabilityPanel(content, api, account));
   }
@@ -235,42 +240,20 @@ function timetablePanel(content, api, role) {
   return load;
 }
 
-function attendancePanel(content, api, role) {
-  const student = role === 'STUDENT';
-  const marks = element('div'), reports = element('div'), area = element('div');
-  if (student) content.append(marks);
-  else content.append(element('p', 'Open a class in Timetable to view its register.'));
-  content.append(element('h4', student ? 'My discrepancy reports' : 'Discrepancy reports'), reports, area);
+function attendancePanel(content, api) {
+  const reports = element('div'), area = element('div');
+  content.append(element('p', 'Open a class in Timetable to view its register.'),
+    element('h4', 'Discrepancy reports'), reports, area);
   async function load() {
-    const [history, cases] = await Promise.all([
-      student ? request(api + '/attendance') : [], request(api + '/reports')
-    ]);
+    const cases = await request(api + '/reports');
     area.replaceChildren();
-    const pending = new Set(cases.filter(row => row.decision === 'OPEN').map(row => row.session_id));
-    if (student) {
-      renderTable(marks, history.map(row => ({...row, class_date: campusLabel(row.starts_at)})), openReport, {
-        fields: ['course', 'class_date', 'mark'], actionLabel: row => pending.has(row.session_id) ? null : 'Report discrepancy',
-        emptyMessage: 'No attendance has been submitted for you yet.'
-      });
-    }
     renderTable(reports, cases.map(row => ({...row, class_date: campusLabel(row.starts_at), reviewed: campusLabel(row.reviewed_at)})),
-      student ? null : decide, {
-        fields: [...(student ? [] : ['student']), 'course', 'class_date', 'explanation', 'original_mark',
+      decide, {
+        fields: ['student', 'course', 'class_date', 'explanation', 'original_mark',
           'decision', 'corrected_mark', 'review_reason', 'reviewed'],
         actionLabel: row => row.decision === 'OPEN' ? 'Review' : null,
         emptyMessage: 'No discrepancies reported.'
       });
-  }
-  function openReport(row) {
-    const id = crypto.randomUUID();
-    const form = academicEditor(area, 'Report attendance for ' + row.course, ['summary'], {}, async values => {
-      await mutate(api + '/sessions/' + row.session_id + '/reports/' + id,
-        {explanation: values.summary, markRevision: row.revision});
-      await load();
-    });
-    form.elements.summary.maxLength = 1000;
-    form.elements.summary.closest('label').firstChild.textContent = 'Why should this mark be reviewed?';
-    revealEditor(area);
   }
   function decide(row) {
     const form = academicEditor(area, 'Review ' + row.student + '’s attendance',

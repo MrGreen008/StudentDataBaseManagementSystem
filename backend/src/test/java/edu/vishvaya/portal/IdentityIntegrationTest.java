@@ -58,7 +58,7 @@ class IdentityIntegrationTest {
         org.flywaydb.core.Flyway.configure()
                 .dataSource(System.getenv("R2_TEST_DATABASE_URL"), "postgres",
                         System.getenv("R2_TEST_DATABASE_PASSWORD"))
-                .locations("classpath:db/migration").target("8").load().migrate();
+                .locations("classpath:db/migration").target("9").load().migrate();
         properties.add("spring.datasource.url", () -> System.getenv("R2_TEST_DATABASE_URL"));
         properties.add("spring.datasource.username", () -> "postgres");
         properties.add("spring.datasource.password", () -> System.getenv("R2_TEST_DATABASE_PASSWORD"));
@@ -148,6 +148,13 @@ class IdentityIntegrationTest {
         assertTrue(results.body().contains("\"outcome\":\"PASS\""));
         assertTrue(results.body().contains("Synthetic exam"));
         assertEquals(403, call(browser, "GET", "/api/admin/exams", "", null, null).statusCode());
+        var calendar = call(browser, "GET", "/api/student/calendar?month=2026-02-01", "", null, null);
+        assertEquals(200, calendar.statusCode());
+        assertTrue(calendar.body().contains("Synthetic holiday"));
+        assertTrue(calendar.body().contains("Synthetic exam"));
+        assertFalse(calendar.body().contains("Private administrator date"));
+        assertEquals(400, call(browser, "GET", "/api/student/calendar?month=2026-02-02", "", null, null).statusCode());
+        assertEquals(404, call(browser, "GET", "/api/student/workspace-profile/photo", "", null, null).statusCode());
         assertEquals(403, call(browser, "GET", "/api/admin/accounts", "", null, null).statusCode());
         accounts.permissions(student.id(), new AccountRequests.Permissions("STUDENT", false, false), admin.id());
         assertEquals(401, call(browser, "GET", "/api/auth/me", "", null, null).statusCode());
@@ -273,6 +280,13 @@ class IdentityIntegrationTest {
         assignment.put("active", false);
         college.save("assignments", assignment, admin);
         assertThrows(ResponseStatusException.class, () -> portalNotices.save(facultyNotice, cohortNotice, teacher.id()));
+        for (String audience : List.of("STUDENT", "ADMIN")) {
+            String title = audience.equals("STUDENT") ? "Synthetic holiday" : "Private administrator date";
+            portalNotices.save(UUID.randomUUID(), new edu.vishvaya.portal.api.PortalNoticeRequest(title,
+                    "Synthetic calendar event", audience, null, audience.equals("STUDENT") ? student : null,
+                    true, java.time.OffsetDateTime.now().minusMinutes(1), null,
+                    "HOLIDAY", java.time.LocalDate.of(2026,2,10), false), admin);
+        }
     }
 
     private void academicScheduling(UUID student, UUID teacher) throws Exception {

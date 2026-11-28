@@ -15,8 +15,15 @@ public class CollegeRepository {
     public List<Map<String, Object>> list(CollegeResource resource) {
         if (resource == CollegeResource.terms) {
             return jdbc.queryForList("""
-                    SELECT code,name,starts_on::text,ends_on::text,active,created_by,updated_by,created_at,updated_at
+                    SELECT code,name,starts_on::text,ends_on::text,active,created_by,updated_by,created_at,updated_at,semester_number
                     FROM academic_term ORDER BY code
+                    """);
+        }
+        if (resource == CollegeResource.students) {
+            return jdbc.queryForList("""
+                    SELECT code,name,account_id,cohort_code,active,enrollment_number,date_of_birth::text,advisor_account_id,
+                        created_by,updated_by,created_at,updated_at
+                    FROM student_profile ORDER BY code
                     """);
         }
         return jdbc.queryForList("SELECT * FROM " + resource.table + " ORDER BY code");
@@ -24,11 +31,12 @@ public class CollegeRepository {
 
     public void save(CollegeResource resource, Map<String, Object> values, UUID actor) {
         // Table and column identifiers come exclusively from CollegeResource.
-        String columns = String.join(", ", resource.fields);
-        String parameters = resource.fields.stream().map(field -> "?").collect(Collectors.joining(", "));
-        String updates = resource.fields.stream().filter(field -> !field.equals("code"))
+        List<String> fields = resource.fields.stream().filter(values::containsKey).toList();
+        String columns = String.join(", ", fields);
+        String parameters = fields.stream().map(field -> "?").collect(Collectors.joining(", "));
+        String updates = fields.stream().filter(field -> !field.equals("code"))
                 .map(field -> field + " = EXCLUDED." + field).collect(Collectors.joining(", "));
-        var arguments = new java.util.ArrayList<Object>(resource.fields.stream().map(values::get).toList());
+        var arguments = new java.util.ArrayList<Object>(fields.stream().map(values::get).toList());
         arguments.add(actor.toString());
         arguments.add(actor.toString());
         jdbc.update("INSERT INTO " + resource.table + " (" + columns + ", created_by, updated_by)"

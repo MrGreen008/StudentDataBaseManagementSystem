@@ -3,7 +3,8 @@ const rolePresentation = {
   FACULTY: {image:'student-project-lab.jpg',alt:'Generated teaching and research laboratory',caption:'Guide ideas. Inspire the next generation.'},
   ADMIN: {image:'administration.jpg',alt:'Generated college administration building',caption:'Bring your campus together.'}
 };
-const noticeTopics = {GENERAL:'General notice',TIMETABLE:'Timetable',EXAM_DATES:'Exam dates',HOLIDAY:'Holiday'};
+const noticeTopics = {GENERAL:'General notice',TIMETABLE:'Timetable',EXAM_DATES:'Exam dates',HOLIDAY:'Holiday',
+  PRACTICAL:'Practical deadline',EXAM_FORMS:'Exam forms',ACADEMIC_EVENT:'Academic event'};
 function setPortalRole(role) {
   const selected = Object.hasOwn(rolePresentation, role) ? role : 'STUDENT';
   const presentation = rolePresentation[selected];
@@ -32,7 +33,8 @@ setPortalRole(new URLSearchParams(location.search).get('role'));
 
 function fieldLabel(value) {
   const labels = {displayName:'Display name',passwordChangeRequired:'Password change required',
-    canPublish:'Publishing access',account_id:'Account',cohort_code:'Cohort',
+    canPublish:'Publishing access',account_id:'Account',cohort_code:'Cohort',advisor_account_id:'Class adviser',
+    course_kind:'Course format',event_on:'Event date',
     published_at:'Published',expires_at:'Expires'};
   return labels[value] || value.replaceAll('_',' ').replace(/([a-z])([A-Z])/g,'$1 $2');
 }
@@ -109,14 +111,22 @@ function replaceWithSelect(form, field, choices, selected, optional = false) {
 }
 async function populateReferences(form, row, type) {
   const references={department_code:'departments',program_code:'programs',cohort_code:'cohorts',
-    course_code:'courses',term_code:'terms',faculty_code:'faculty',offering_code:'offerings',account_id:'accounts'};
+    course_code:'courses',term_code:'terms',faculty_code:'faculty',offering_code:'offerings',
+    account_id:'accounts',advisor_account_id:'accounts'};
   for(const [field,resource] of Object.entries(references)) {
     if(!form.elements.namedItem(field)) continue;
     const url=resource==='accounts'?'/api/admin/accounts':'/api/admin/setup/'+resource;
     let rows=await request(url);
-    if(resource==='accounts') rows=rows.filter(account=>account.role===(type==='students'?'STUDENT':'FACULTY'));
+    if(resource==='accounts') rows=rows.filter(account=>account.role===(type==='students' && field==='account_id'?'STUDENT':'FACULTY'));
     replaceWithSelect(form,field,rows.map(item=>({value:resource==='accounts'?item.id:item.code,
-      label:(item.displayName || item.name) + ' · ' + (item.login || item.code)})),row[field]);
+      label:(item.displayName || item.name) + ' · ' + (item.login || item.code)})),row[field],field==='advisor_account_id');
+  }
+  if (form.elements.course_kind) {
+    replaceWithSelect(form,'course_kind',Object.entries(studentCourseKinds).map(([value,label])=>({value,label})),row.course_kind,true);
+  }
+  if (form.elements.semester_number) {
+    form.elements.semester_number.min='1';
+    form.elements.semester_number.max='12';
   }
 }
 async function overviewPanel(container, account, existing) {
@@ -140,7 +150,7 @@ async function overviewPanel(container, account, existing) {
 function noticeCard(notice) {
   const article=element('article'); article.className='inbox-notice';
   const topic=noticeTopics[notice.topic] || noticeTopics.GENERAL;
-  article.append(element('small',topic+' · '+displayValue('published_at',notice.published_at)),
+  article.append(element('small',topic+' · '+(notice.event_on ? academicDayLabel(notice.event_on) : displayValue('published_at',notice.published_at))),
     element('h4',notice.title),element('p',notice.summary));
   article.append(element('small',notice.approval_status+(notice.published?' · Published':' · Unpublished')));
   if(notice.attachment_name) {
@@ -159,10 +169,11 @@ async function portalNoticeTools(container, account) {
   async function edit(row={}) {
     const cohorts=await request(admin?'/api/admin/setup/cohorts':'/api/faculty/dashboard');
     const targets=admin?await request('/api/admin/accounts'):[];
-    const fields=['title','summary','topic','audience','cohort_code','account_id','published','published_at','expires_at'];
+    const fields=['title','summary','topic','event_on','audience','cohort_code','account_id','published','published_at','expires_at'];
     const id=row.id || crypto.randomUUID();
     const form=editor(fields,{audience:'STUDENT',published_at:new Date().toISOString(),...row},async body=>{
       await mutate('/api/staff/portal-notices/'+id,{title:body.title,summary:body.summary,topic:body.topic,audience:body.audience,
+        eventOn:body.event_on || null,clearEventDate:!body.event_on,
         cohortCode:body.cohort_code || null,accountId:body.account_id || null,published:body.published,
         publishedAt:new Date(body.published_at).toISOString(),expiresAt:body.expires_at?new Date(body.expires_at).toISOString():null});
       if(attachment.files.length) {
@@ -176,6 +187,7 @@ async function portalNoticeTools(container, account) {
         }
         if(!admin && body.published) {
           await mutate('/api/staff/portal-notices/'+id,{title:body.title,summary:body.summary,topic:body.topic,audience:body.audience,
+            eventOn:body.event_on || null,clearEventDate:!body.event_on,
             cohortCode:body.cohort_code || null,accountId:null,published:true,
             publishedAt:new Date(body.published_at).toISOString(),expiresAt:body.expires_at?new Date(body.expires_at).toISOString():null});
         }
@@ -214,6 +226,7 @@ async function portalNoticeTools(container, account) {
         ? 'Draft example. Add the verified application dates, eligibility and submission instructions before publishing.'
         : 'Draft example. Add the confirmed seminar date, venue and graduating cohort before publishing.';
       form.elements.published.checked=false;
+      form.elements.topic.value=templates.selectedIndex===1?'EXAM_FORMS':'ACADEMIC_EVENT';
     });
     area.hidden=false; area.replaceChildren(element('h4',row.id?'Edit portal notice':'New portal notice'),
       element('p','Choose a template to start a draft, then verify the details and select recipients.'),templates,form);revealEditor(area);

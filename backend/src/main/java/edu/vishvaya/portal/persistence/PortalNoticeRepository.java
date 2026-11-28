@@ -13,7 +13,7 @@ public class PortalNoticeRepository {
     public List<Map<String, Object>> inbox(UUID account) {
         return jdbc.queryForList("""
                 SELECT n.id, n.title, n.summary, n.published_at, n.audience, n.approval_status,
-                    n.attachment_name, n.published, n.revision, n.topic
+                    n.attachment_name, n.published, n.revision, n.topic, n.event_on::text
                 FROM portal_notice n JOIN portal_account a ON a.id = ?
                 WHERE a.role = 'ADMIN' OR (
                   n.published AND n.approval_status='APPROVED' AND n.published_at <= CURRENT_TIMESTAMP
@@ -31,7 +31,7 @@ public class PortalNoticeRepository {
     public List<Map<String, Object>> managed(UUID author, boolean admin) {
         return jdbc.queryForList("""
                 SELECT id,title,summary,audience,cohort_code,account_id,published,published_at,
-                    expires_at,created_by,approval_status,attachment_name,revision,topic
+                    expires_at,created_by,approval_status,attachment_name,revision,topic,event_on::text
                 FROM portal_notice WHERE (? OR created_by = ?) ORDER BY updated_at DESC
                 """,
                 admin, author.toString());
@@ -58,16 +58,17 @@ public class PortalNoticeRepository {
     public void save(UUID id, PortalNoticeRequest notice, UUID actor) {
         jdbc.update("""
                 INSERT INTO portal_notice (id,title,summary,audience,cohort_code,account_id,published,
-                    published_at,expires_at,created_by,updated_by,topic)
-                VALUES (?,?,?,?,?,?,?,?,?,?,?,COALESCE(?, 'GENERAL'))
+                    published_at,expires_at,created_by,updated_by,topic,event_on)
+                VALUES (?,?,?,?,?,?,?,?,?,?,?,COALESCE(?, 'GENERAL'),?)
                 ON CONFLICT (id) DO UPDATE SET title=EXCLUDED.title,summary=EXCLUDED.summary,
                     audience=EXCLUDED.audience,cohort_code=EXCLUDED.cohort_code,account_id=EXCLUDED.account_id,
                     published=EXCLUDED.published,published_at=EXCLUDED.published_at,
                     expires_at=EXCLUDED.expires_at,updated_by=EXCLUDED.updated_by,topic=COALESCE(?,portal_notice.topic),
+                    event_on=CASE WHEN ? THEN NULL ELSE COALESCE(EXCLUDED.event_on,portal_notice.event_on) END,
                     revision=portal_notice.revision+1
                 """,id,notice.title(),notice.summary(),notice.audience(),notice.cohortCode(),notice.accountId(),
                 notice.published(),notice.publishedAt(),notice.expiresAt(),actor.toString(),actor.toString(),
-                notice.topic(),notice.topic());
+                notice.topic(),notice.eventOn(),notice.topic(),Boolean.TRUE.equals(notice.clearEventDate()));
     }
 
     public void reviewState(UUID id, String state, boolean published, UUID actor) {

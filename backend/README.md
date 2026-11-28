@@ -1,5 +1,13 @@
 # Vishvaya portal backend
 
+## Student workspace
+
+Flyway V10 adds optional semester numbers, course formats, enrollment numbers, dates of birth, class advisers and dated portal notices. Maintain the official profile fields and course formats in **College setup**. A class adviser must be an enabled faculty account. The adviser’s email appears to their assigned student when the faculty account has an email address. Existing records can leave the new fields empty.
+
+Students edit **About me** and their own profile photo in **My profile**. JPEG and PNG uploads are limited to 2 MB and converted to JPEG before storage. The photo and profile endpoints require a student session and resolve the account from that session.
+
+Choose an **Event date** for holidays, exam forms, practical deadlines, or academic events when publishing a portal notice. A dated holiday appears in the affected student’s calendar while the notice is published. The same audience and approval rules apply. Classes, attendance, and exams use the student’s academic records and campus time.
+
 ## Release 4 exams and student services
 
 Restart Spring Boot to apply Flyway V9. In **Exam schedules**, administrators create a regular or backlog exam for a course offering and configure the maximum and passing scores. Use Draft while setting up the exam, then Scheduled to publish its schedule. Regular exam rosters come from enrollment on the exam date. Faculty can view schedules for their assigned offerings.
@@ -84,7 +92,7 @@ Sessions expire after 30 idle minutes. Password changes require a fresh sign-in.
 
 Fetch a fresh CSRF token after sign-in and send it with every authenticated mutation, login and logout. Account roles are `ADMIN`, `FACULTY` and `STUDENT`. Temporary-password accounts can inspect their own identity, change their password and log out. Swagger UI and OpenAPI now require an administrator session.
 
-Run `mvn test` with JDK 21. The HTTP/PostgreSQL integration test runs when `R2_TEST_DATABASE_URL` and `R2_TEST_DATABASE_PASSWORD` point to a fresh, disposable PostgreSQL database owned by `postgres`. It migrates through V3 and V7, seeds a portal notice, applies V8, then starts the application to apply V9. It checks identity and notice behavior, concurrent timetable writes, and exam publication. Use a new disposable database on each run.
+Run `mvn test` with JDK 21. The HTTP/PostgreSQL integration test runs when `R2_TEST_DATABASE_URL` and `R2_TEST_DATABASE_PASSWORD` point to a fresh, disposable PostgreSQL database owned by `postgres`. It migrates through V3 and V7, seeds a portal notice, applies V9, then starts the application to apply V10. It checks identity, notice behavior, concurrent timetable writes, exam publication and student calendar scope. Use a new disposable database on each run.
 
 The Spring Boot application serves the public website and its API from the same origin. PostgreSQL stores the public profile, announcements, and admission enquiries. Redis caches college overview metrics for two minutes. Flyway creates and seeds the database schema on first startup.
 

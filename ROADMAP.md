@@ -128,6 +128,10 @@ Local Chrome verification covered a fresh database, draft and published exams, c
 - Store database credentials outside tracked source files; keep PostgreSQL data persistent.
 - Document local startup and deployment; deploy only with a persistent production database and backups.
 
+## Future portal help
+
+- Plan a small student-facing chatbot grounded in approved college guidance and office contacts. Define the questions it should answer and when to direct a student to an office.
+
 ## GitHub tracking model
 
 - **GitHub Project:** `Vishvaya Student System` — board view for day-to-day work and roadmap view for release planning.

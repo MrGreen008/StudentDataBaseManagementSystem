@@ -5,17 +5,13 @@ new MutationObserver(() => {
 }).observe(status,{childList:true,characterData:true,subtree:true});
 
 const themeToggle=document.querySelector('#theme-toggle');
-function applyTheme(dark) {
-  document.documentElement.dataset.theme=dark?'dark':'light';
-  themeToggle.textContent=dark?'☀':'☾';
-  themeToggle.setAttribute('aria-label',dark?'Switch to light mode':'Switch to dark mode');
-}
 let storedTheme;
 try {storedTheme=localStorage.getItem('vishvaya-theme');} catch {}
-applyTheme(storedTheme?storedTheme==='dark':matchMedia('(prefers-color-scheme: dark)').matches);
-themeToggle.addEventListener('click',()=>{
-  const dark=document.documentElement.dataset.theme!=='dark';applyTheme(dark);
-  try {localStorage.setItem('vishvaya-theme',dark?'dark':'light');} catch {}
+themeToggle.value=['campus','light','dark'].includes(storedTheme)?storedTheme:'campus';
+document.documentElement.dataset.theme=themeToggle.value;
+themeToggle.addEventListener('change',()=>{
+  document.documentElement.dataset.theme=themeToggle.value;
+  try {localStorage.setItem('vishvaya-theme',themeToggle.value);} catch {}
 });
 
 const selfService=document.querySelector('#self-service');

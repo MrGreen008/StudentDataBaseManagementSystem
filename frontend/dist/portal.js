@@ -9,6 +9,7 @@ document.querySelector('#open-settings').addEventListener('click', () => setting
 document.querySelector('#close-settings').addEventListener('click', () => settings(false));
 function showSignIn() {
   document.body.classList.remove('signed-in');
+  delete document.body.dataset.departmentTheme;
   document.querySelector('#login-layout').hidden = false;
   document.querySelector('#account-menu').hidden = true;
   document.querySelector('#settings').hidden = true;
@@ -85,7 +86,7 @@ async function loadAccount() {
     settings(account.passwordChangeRequired);
     status.textContent = account.passwordChangeRequired
       ? 'Change your temporary password to activate portal access.'
-      : 'You are signed in.';
+      : account.role === 'STUDENT' ? '' : 'You are signed in.';
     document.querySelector('#dashboard').hidden = account.passwordChangeRequired;
     if (!account.passwordChangeRequired) await loadDashboard(account);
   }
@@ -177,11 +178,11 @@ function editor(fields, values, save) {
       continue;
     }
     input.type = ['active', 'visible', 'enabled', 'canPublish', 'published'].includes(field) ? 'checkbox'
-      : ['display_order', 'priority'].includes(field) ? 'number'
-      : ['starts_on', 'ends_on'].includes(field) ? 'date'
+      : ['display_order', 'priority', 'semester_number'].includes(field) ? 'number'
+      : ['starts_on', 'ends_on', 'date_of_birth', 'event_on'].includes(field) ? 'date'
       : ['published_at', 'expires_at'].includes(field) ? 'datetime-local'
       : field === 'temporaryPassword' ? 'password' : 'text';
-    input.required = input.type !== 'checkbox' && field !== 'expires_at';
+    input.required = input.type !== 'checkbox' && !['expires_at','event_on',...optionalCollegeFields].includes(field);
     if (input.type === 'checkbox') input.checked = values[field] ?? ['active', 'visible', 'enabled'].includes(field);
     else input.value = values[field] ?? '';
     if (input.type === 'datetime-local' && values[field]) {
@@ -200,7 +201,8 @@ function editor(fields, values, save) {
       const body = {};
       for (const field of fields) {
         const input = form.elements[field];
-        body[field] = input.type === 'checkbox' ? input.checked
+        body[field] = optionalCollegeFields.includes(field) && input.value === '' ? null
+          : input.type === 'checkbox' ? input.checked
           : input.type === 'number' ? Number(input.value) : input.value;
       }
       await save(body);
@@ -218,10 +220,14 @@ function records(container, rows, choose) { renderTable(container, rows, choose)
 async function loadDashboard(account) {
   const dashboard = document.querySelector('#dashboard');
   dashboard.replaceChildren(element('h2', account.role + ' dashboard'));
-  await overviewPanel(dashboard, account);
+  if (account.role === 'STUDENT') await studentOverview(dashboard, account);
+  else await overviewPanel(dashboard, account);
   if (account.role === 'ADMIN') {
     await collegeTools(dashboard);
     await accountTools(dashboard);
+  } else if (account.role === 'STUDENT') {
+    academicSection(dashboard, 'My profile', studentProfilePanel);
+    academicSection(dashboard, 'My academic profile', content => studentCurriculumPanel(content, false));
   } else {
     const profile=element('section');
     profile.append(element('h3','My profile'));
@@ -230,7 +236,7 @@ async function loadDashboard(account) {
     dashboard.append(profile);
     const rows = await request('/api/' + account.role.toLowerCase() + '/dashboard');
     const section = element('section');
-    section.append(element('h3', account.role === 'STUDENT' ? 'My academic profile' : 'My teaching'));
+    section.append(element('h3', 'My teaching'));
     records(section.appendChild(element('div')), rows);
     dashboard.append(section);
   }
@@ -261,6 +267,7 @@ async function loadDashboard(account) {
     dashboard.insertBefore(navigation, panels[0]);
   }
 }
+const optionalCollegeFields = ['semester_number','course_kind','enrollment_number','date_of_birth','advisor_account_id'];
 async function collegeTools(container) {
   const section = element('section');
   section.append(element('h3', 'College setup'));

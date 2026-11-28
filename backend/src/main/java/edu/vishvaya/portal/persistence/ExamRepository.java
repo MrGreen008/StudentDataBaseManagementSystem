@@ -165,9 +165,12 @@ public class ExamRepository {
     public List<Map<String, Object>> results(UUID student) {
         return jdbc.queryForList("""
                 SELECT x.id AS exam_id,x.title,o.name AS course,x.kind,x.starts_at,x.released_at,
+                    t.code AS term_code,t.name AS term,t.semester_number,t.starts_on::text AS term_starts,
+                    c.course_kind,
                     m.score,x.max_score,x.pass_score,
                     CASE WHEN m.score>=x.pass_score THEN 'PASS' ELSE 'FAIL' END AS outcome,m.updated_at
                 FROM exam_result m JOIN college_exam x ON x.id=m.exam_id JOIN course_offering o ON o.code=x.offering_code
+                JOIN academic_term t ON t.code=o.term_code JOIN college_course c ON c.code=o.course_code
                 WHERE m.student_id=? AND x.state='RELEASED' ORDER BY x.starts_at DESC,x.id
                 """, student);
     }

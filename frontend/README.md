@@ -8,9 +8,9 @@ Open `dist/index.html` in a browser. Bootstrap and optional web fonts load from 
 
 Run `node --test frontend/tests/portal-response.test.cjs` to check portal response handling, including successful registration responses with empty bodies. The portal accepts an empty HTTP 201 response without displaying a JSON parsing error.
 
-The authenticated R2 portal uses `dist/portal.html`, `portal.js`, `portal-workspace.js` and `portal.css`, served through Spring Boot. Start the backend to use sign-in, searchable tables, reference selectors and targeted notices. The role-specific login and dashboard photography reuses the existing generated demo images. Portal notice templates are unpublished examples until an authorized publisher verifies the details.
+The authenticated portal runs through Spring Boot. The student workspace adds month calendars, an editable profile, semester subjects and results, a weekly timetable, and topic filters for academic bulletins. The theme selector remembers the campus photography, plain white or dark setting in that browser. Portal notice templates open as unpublished drafts.
 
-- Includes nine generated, optimized concept images under `dist/images`.
+- Includes generated, optimized campus and department images under `dist/images`.
 - Bootstrap 5.3.9 CSS and JavaScript are loaded from the official jsDelivr CDN; an internet connection is needed for Bootstrap and the optional web fonts.
 - The 12-card department carousel supports arrow controls, horizontal scrolling, and vertical mouse-wheel scrolling while hovered. Selecting a department opens proposed honours and minors.
 - Scroll reveals, hover lift, dropdown navigation, the admission dialog, and the responsive layout are interactive.

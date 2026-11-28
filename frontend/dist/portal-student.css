@@ -1,0 +1,259 @@
+#account-label { list-style: none; }
+#account-label::-webkit-details-marker { display: none; }
+#account-menu > div { z-index: 5; }
+#theme-toggle {
+  width: auto;
+  min-width: 7rem;
+  font-size: .875rem;
+  padding: .5rem .75rem;
+  margin-top: 0;
+  background: #18354d;
+  color: #fff;
+}
+#theme-toggle option { background: #18354d; color: #fff; }
+
+.signed-in[data-portal-role=STUDENT] {
+  --student-photo: url('/images/hero-campus.jpg');
+  --student-panel: #fff;
+  --student-surface: #f0f5fa;
+  --student-border: #dce6ee;
+  --student-muted: #52697c;
+  --student-text: #173249;
+  --student-accent: #215d7f;
+  font-family: Inter, "Segoe UI", system-ui, sans-serif;
+  font-size: 1rem;
+}
+.signed-in[data-department-theme=computing] {
+  --student-photo: url('/images/computing-workspace.jpg');
+  --student-photo-position: center 26%;
+}
+.signed-in[data-department-theme=mechanical] { --student-photo: url('/images/engineering-lab.jpg'); }
+.signed-in[data-department-theme=electronics] { --student-photo: url('/images/electronics-workspace.jpg'); }
+[data-theme=light] .signed-in[data-portal-role=STUDENT] { background: #fff; min-height: 100vh; }
+[data-theme=campus] .signed-in[data-portal-role=STUDENT] {
+  background: linear-gradient(180deg, #ebf3f9bc, #f4f8fb 39rem),
+    var(--student-photo) center 4.5rem / 100% auto no-repeat;
+  min-height: 100vh;
+}
+[data-theme=dark] .signed-in[data-portal-role=STUDENT] {
+  --student-panel: #172838;
+  --student-surface: #203548;
+  --student-border: #354c60;
+  --student-muted: #b5c8d8;
+  --student-text: #edf5fb;
+  --student-accent: #a8d5f3;
+}
+.signed-in[data-portal-role=STUDENT] #account > :is(#welcome,#role),
+.signed-in[data-portal-role=STUDENT] main > h1 { display: none; }
+.signed-in[data-portal-role=STUDENT] main { width: min(calc(100% - 48px), 1450px); }
+.signed-in[data-portal-role=STUDENT] #dashboard {
+  grid-template-columns: 206px minmax(0, 1fr);
+  gap: 1.5rem;
+}
+.signed-in[data-portal-role=STUDENT] #dashboard > section,
+.signed-in[data-portal-role=STUDENT] .portal-navigation {
+  border-radius: 1rem;
+  box-shadow: 0 8px 32px #183b5510;
+}
+.signed-in[data-portal-role=STUDENT] .portal-navigation button { font-size: .9rem; padding: .65rem .75rem; }
+.signed-in[data-portal-role=STUDENT] #dashboard > section:not([hidden]) {
+  animation: student-section-in .18s ease-out;
+}
+.signed-in[data-portal-role=STUDENT] #dashboard h3 { font-size: 1.45rem; }
+.signed-in[data-portal-role=STUDENT] #dashboard > section > p { color: var(--student-muted); }
+.student-hero {
+  min-height: 11.5rem;
+  display: flex;
+  align-items: flex-end;
+  padding: clamp(1.125rem,4vw,2rem);
+  color: white;
+  background: #193952;
+  border-radius: .85rem;
+}
+[data-theme=campus] .student-hero {
+  background: linear-gradient(90deg,#0e263eea,#0e263e61),var(--student-photo) var(--student-photo-position,center 48%) / cover;
+}
+[data-theme=light] .student-hero { background: #edf4fa; color: var(--student-text); }
+#dashboard .student-hero h4 {
+  color: inherit;
+  margin: .35rem 0;
+  font-size: clamp(1.55rem, 3vw, 2.35rem);
+  letter-spacing: -.035em;
+}
+.student-hero p { margin: 0; }
+.student-hero p:first-child { font-size: .875rem; font-weight: 600; }
+.student-shortcuts { margin-block: 1rem 1.75rem; }
+.student-shortcuts button {
+  border: 1px solid var(--student-border);
+  color: var(--student-text);
+  background: var(--student-surface);
+}
+.student-overview-grid { display: grid; grid-template-columns: minmax(0,1fr) minmax(18.5rem,.95fr); gap: 1.4rem; align-items: start; }
+.student-calendar-card {
+  padding: 1rem;
+  background: var(--student-surface);
+  border: 1px solid var(--student-border);
+  border-radius: .8rem;
+  min-width: 0;
+}
+.student-calendar-controls {
+  display: grid;
+  grid-template-columns: minmax(0,1fr) minmax(0,1.7fr) minmax(0,1fr);
+  gap: .4rem;
+  align-items: center;
+}
+.student-calendar-controls > :is(input,button) {
+  width: 100%;
+  margin: 0;
+  padding: .45rem .35rem;
+  font-size: .875rem;
+  min-width: 0;
+  text-align: center;
+}
+.student-calendar-controls button {
+  background: var(--student-panel);
+  border: 1px solid var(--student-border);
+  color: var(--student-text);
+}
+.student-calendar-controls button:hover,.student-shortcuts button:hover { border-color: var(--student-accent); }
+.student-calendar-heading { text-align: center; font-weight: 700; margin: .9rem 0 .6rem; color: var(--student-text); }
+.student-calendar-grid { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); gap: .34rem; text-align: center; }
+.student-calendar-grid > span { font-size: .8rem; color: var(--student-muted); }
+.student-calendar-day {
+  width: 100%;
+  min-height: 3.55rem;
+  display: flex;
+  flex-direction: column;
+  gap: .18rem;
+  align-items: center;
+  justify-content: center;
+  padding: .25rem 0;
+  background: var(--student-surface);
+  color: var(--student-text);
+  border: 1px solid var(--student-border);
+  border-radius: .45rem;
+  font-size: .95rem;
+}
+.student-calendar-card .student-calendar-day { min-height: 2.1rem; font-size: .875rem; }
+.student-calendar-day[aria-current=date] { text-decoration: underline; text-underline-offset: .2em; }
+.student-calendar-day[aria-pressed=true] { box-shadow: inset 0 0 0 2px #29698d; }
+.student-calendar-day:hover { background: var(--student-panel); }
+[data-event=present] { --date-bg: #d9f3e4; --date-fg: #14553d; --date-accent: #2e885e; }
+[data-event=absent] { --date-bg: #f9dddd; --date-fg: #8f2828; --date-accent: #c24545; }
+[data-event=class] { --date-bg: #fff; --date-fg: #213e57; --date-accent: #a1b4c8; }
+[data-event=holiday] { --date-bg: #eedffb; --date-fg: #642d91; --date-accent: #9e60c2; }
+[data-event=exam] { --date-bg: #ffe6c9; --date-fg: #7e400e; --date-accent: #d7742c; }
+[data-event=deadline] { --date-bg: #dceffc; --date-fg: #195475; --date-accent: #438db9; }
+.student-calendar-day[data-event],.student-calendar-day[data-event]:hover {
+  background: var(--date-bg);
+  border-color: var(--date-accent);
+  color: var(--date-fg);
+}
+.student-calendar-dots { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; }
+.student-calendar-dots i { background: var(--date-accent); width: 5px; height: 5px; border-radius: 50%; }
+.student-calendar-legend { padding: 0; margin: .9rem 0; display: flex; flex-wrap: wrap; gap: .35rem .65rem; list-style: none; }
+.student-calendar-legend li { display: flex; align-items: center; gap: .3rem; font-size: .8rem; color: var(--student-muted); }
+.student-calendar-legend li::before {
+  content: '';
+  width: .65rem;
+  height: .65rem;
+  background: var(--date-bg);
+  border: 1px solid var(--date-accent);
+  border-radius: .18rem;
+}
+.student-calendar-details { border-top: 1px solid var(--student-border); padding-top: .75rem; margin-top: .7rem; }
+.student-calendar-details h5 { font-size: .9rem; margin: 0 0 .4rem; }
+.student-calendar-details > p { color: var(--student-muted); margin: .3rem 0; font-size: .875rem; }
+.student-calendar-event {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .55rem;
+  padding: .55rem .7rem;
+  background: var(--student-panel);
+  border-left: 3px solid var(--date-accent);
+  border-radius: .35rem;
+  margin-bottom: .4rem;
+}
+.student-calendar-event strong,.student-calendar-event span { display: block; }
+.student-calendar-event span { font-size: .875rem; color: var(--student-muted); }
+.student-adviser {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem .8rem;
+  background: var(--student-surface);
+  border-radius: .55rem;
+  padding: .8rem;
+  margin-bottom: 1rem;
+}
+.student-identity {
+  display: flex;
+  align-items: center;
+  gap: 1.2rem;
+  margin-bottom: 1rem;
+  padding: 1.25rem;
+  border-radius: .8rem;
+  background: var(--student-surface);
+}
+#dashboard .student-identity h4 { font-size: clamp(1.2rem,3vw,1.8rem); margin-bottom: .35rem; }
+.student-identity p { margin: .2rem 0; color: var(--student-muted); }
+.student-portrait {
+  display: grid;
+  place-items: center;
+  flex: 0 0 clamp(4rem,10vw,7rem);
+  aspect-ratio: 1;
+  background: #29526b;
+  color: #fff;
+  font-size: 1.8rem;
+  font-weight: 700;
+  overflow: hidden;
+  border-radius: .75rem;
+}
+.student-portrait img { width: 100%; height: 100%; object-fit: cover; }
+.student-profile-grid,.student-upcoming { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .8rem; }
+.student-profile-grid article p { white-space: pre-wrap; }
+.student-profile-grid dl { grid-template-columns: max-content minmax(0,1fr); gap: .45rem .8rem; }
+.student-profile-grid dt,.student-profile-grid dd { font-size: .875rem; }
+.student-profile-grid ul,.student-upcoming ul { padding-left: 1.2rem; }
+.student-semester-select { display: block; }
+.student-week { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: .55rem; }
+.student-week-day { min-width: 0; padding: .7rem; background: var(--student-surface); border-radius: .6rem; }
+#dashboard .student-week-day > h4 { font-size: .875rem; }
+.student-lesson {
+  display: grid;
+  gap: .25rem;
+  margin-bottom: .5rem;
+  padding: .55rem;
+  background: var(--student-panel);
+  border: 1px solid var(--student-border);
+  border-left: 3px solid #3b829e;
+  border-radius: .4rem;
+  overflow-wrap: anywhere;
+}
+.student-lesson :is(span,small),.student-upcoming li span { font-size: .875rem; color: var(--student-muted); }
+.student-week-day p { font-size: .875rem; color: var(--student-muted); }
+.student-upcoming li { margin-bottom: .55rem; }
+.student-upcoming li span { display: block; }
+.student-result-group { margin: 1.2rem 0; }
+.student-result-group h5 { font-size: 1rem; margin-bottom: .4rem; }
+@keyframes student-section-in { from { opacity: .5; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
+@media (max-width: 1120px) {
+  .student-overview-grid { grid-template-columns: minmax(0,1fr); }
+  .student-calendar-card { grid-row: 1; }
+  .student-week { grid-template-columns: repeat(3,minmax(0,1fr)); }
+}
+@media (max-width: 720px) {
+  .signed-in[data-portal-role=STUDENT] main { width: calc(100% - 24px); }
+  .student-profile-grid,.student-upcoming,.student-week { grid-template-columns: minmax(0,1fr); }
+  .student-calendar-day { min-height: 2.7rem; }
+  .student-calendar-card { padding: .7rem; }
+  .student-calendar-controls { grid-template-columns: max-content minmax(0,1fr) max-content; }
+  .student-calendar-controls button { padding-inline: .5rem; }
+  #theme-toggle { min-width: 0; max-width: 36vw; }
+  header:has(#account-menu:not([hidden])) { flex-wrap: wrap; }
+  .student-profile-grid dl { grid-template-columns: minmax(0,1fr) minmax(0,1.2fr); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .signed-in[data-portal-role=STUDENT] #dashboard > section:not([hidden]) { animation: none; }
+}
