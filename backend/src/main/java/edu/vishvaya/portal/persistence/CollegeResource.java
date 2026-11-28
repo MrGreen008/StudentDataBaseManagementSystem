@@ -18,11 +18,19 @@ public enum CollegeResource {
 
     public final String table;
     public final List<String> fields;
+    public final List<String> requiredFields;
 
     CollegeResource(String table, String... fields) {
         this.table = table;
         var columns = new java.util.ArrayList<String>(List.of("code", "name"));
         columns.addAll(List.of(fields));
+        this.requiredFields = List.copyOf(columns);
+        columns.addAll(switch (name()) {
+            case "terms" -> List.of("semester_number");
+            case "courses" -> List.of("course_kind");
+            case "students" -> List.of("enrollment_number", "date_of_birth", "advisor_account_id");
+            default -> List.of();
+        });
         this.fields = List.copyOf(columns);
     }
 

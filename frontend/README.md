@@ -6,7 +6,11 @@ Open `dist/index.html` in a browser. Bootstrap and optional web fonts load from 
 
 ## Design notes
 
-- Includes nine generated, optimized concept images under `dist/images`.
+Run `node --test frontend/tests/portal-response.test.cjs` to check portal response handling, including successful registration responses with empty bodies. The portal accepts an empty HTTP 201 response without displaying a JSON parsing error.
+
+The authenticated portal runs through Spring Boot. The student workspace adds month calendars, an editable profile, semester subjects and results, a weekly timetable, and topic filters for academic bulletins. The theme selector remembers the campus photography, plain white or dark setting in that browser. Portal notice templates open as unpublished drafts.
+
+- Includes generated, optimized campus and department images under `dist/images`.
 - Bootstrap 5.3.9 CSS and JavaScript are loaded from the official jsDelivr CDN; an internet connection is needed for Bootstrap and the optional web fonts.
 - The 12-card department carousel supports arrow controls, horizontal scrolling, and vertical mouse-wheel scrolling while hovered. Selecting a department opens proposed honours and minors.
 - Scroll reveals, hover lift, dropdown navigation, the admission dialog, and the responsive layout are interactive.
