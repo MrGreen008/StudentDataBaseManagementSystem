@@ -128,9 +128,9 @@ Local Chrome verification covered a fresh database, draft and published exams, c
 - Store database credentials outside tracked source files; keep PostgreSQL data persistent.
 - Document local startup and deployment; deploy only with a persistent production database and backups.
 
-## Future portal help
+## Student portal help
 
-- Plan a small student-facing chatbot grounded in approved college guidance and office contacts. Define the questions it should answer and when to direct a student to an office.
+- Student help answers common questions about attendance, exams, results, enrollment and student services. It directs students to the relevant screen or displays the current office guidance for the request.
 
 ## GitHub tracking model
 

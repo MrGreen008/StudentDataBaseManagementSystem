@@ -31,8 +31,8 @@
 .signed-in[data-department-theme=electronics] { --student-photo: url('/images/electronics-workspace.jpg'); }
 [data-theme=light] .signed-in[data-portal-role=STUDENT] { background: #fff; min-height: 100vh; }
 [data-theme=campus] .signed-in[data-portal-role=STUDENT] {
-  background: linear-gradient(180deg, #ebf3f9bc, #f4f8fb 39rem),
-    var(--student-photo) center 4.5rem / 100% auto no-repeat;
+  background: linear-gradient(180deg, #10283d70, #23465b6b 70%, #1632488c),
+    var(--student-photo) center / cover fixed;
   min-height: 100vh;
 }
 [data-theme=dark] .signed-in[data-portal-role=STUDENT] {
@@ -67,13 +67,9 @@
   align-items: flex-end;
   padding: clamp(1.125rem,4vw,2rem);
   color: white;
-  background: #193952;
+  background: linear-gradient(90deg,#0e263eea,#0e263e61),var(--student-photo) var(--student-photo-position,center 48%) / cover;
   border-radius: .85rem;
 }
-[data-theme=campus] .student-hero {
-  background: linear-gradient(90deg,#0e263eea,#0e263e61),var(--student-photo) var(--student-photo-position,center 48%) / cover;
-}
-[data-theme=light] .student-hero { background: #edf4fa; color: var(--student-text); }
 #dashboard .student-hero h4 {
   color: inherit;
   margin: .35rem 0;
@@ -142,8 +138,14 @@
 [data-event=absent] { --date-bg: #f9dddd; --date-fg: #8f2828; --date-accent: #c24545; }
 [data-event=class] { --date-bg: #fff; --date-fg: #213e57; --date-accent: #a1b4c8; }
 [data-event=holiday] { --date-bg: #eedffb; --date-fg: #642d91; --date-accent: #9e60c2; }
-[data-event=exam] { --date-bg: #ffe6c9; --date-fg: #7e400e; --date-accent: #d7742c; }
-[data-event=deadline] { --date-bg: #dceffc; --date-fg: #195475; --date-accent: #438db9; }
+[data-event=exam] { --date-bg: #d6eff9; --date-fg: #084662; --date-accent: #247d9e; }
+[data-event=deadline] { --date-bg: #f9edcb; --date-fg: #62450b; --date-accent: #b08927; }
+[data-event=event] { --date-bg: #d9e9de; --date-fg: #32543f; --date-accent: #5f836c; }
+[data-theme=dark] [data-event=absent] { --date-bg: #702431; --date-fg: #fff1f4; --date-accent: #ff879a; }
+[data-theme=dark] [data-event=exam] { --date-bg: #123c55; --date-fg: #d0f6ff; --date-accent: #6cdaee; }
+[data-theme=dark] [data-event=deadline] { --date-bg: #453916; --date-fg: #ffeb9a; --date-accent: #f3cf67; }
+[data-theme=dark] [data-event=holiday] { --date-bg: #422961; --date-fg: #f2defe; --date-accent: #c79aff; }
+[data-theme=dark] [data-event=present] { --date-bg: #184c39; --date-fg: #dcffed; --date-accent: #74daa7; }
 .student-calendar-day[data-event],.student-calendar-day[data-event]:hover {
   background: var(--date-bg);
   border-color: var(--date-accent);
@@ -237,8 +239,21 @@
 .student-upcoming li span { display: block; }
 .student-result-group { margin: 1.2rem 0; }
 .student-result-group h5 { font-size: 1rem; margin-bottom: .4rem; }
+.attendance-workspace { display:grid; grid-template-columns:minmax(0,1fr) minmax(13rem,16rem); align-items:start; gap:1rem; }
+.attendance-workspace aside { padding:1rem; border:1px solid var(--student-border); border-radius:.75rem; background:var(--student-surface); }
+.attendance-subjects button[aria-pressed=true],.live-register button[aria-pressed=true] { outline:2px solid #68a9ce; outline-offset:2px; }
+.attendance-ring-card { display:flex; align-items:center; gap:.7rem; margin:1rem 0; }
+.attendance-ring-card span { display:block; color:var(--student-muted); }
+.attendance-ring { flex:0 0 3.65rem; aspect-ratio:1; display:grid; place-items:center; border-radius:50%;
+  background:conic-gradient(#38a97b var(--attendance-percent),var(--student-border) 0); }
+.attendance-ring strong { width:80%; aspect-ratio:1; display:grid; place-items:center; border-radius:50%;
+  background:var(--student-panel); font-size:.8rem; }
+.live-register { display:grid; gap:.45rem; margin:1rem 0; }
+.live-register > div { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.6rem; padding:.55rem 0; }
+.live-register .academic-toolbar { margin:0; }
 @keyframes student-section-in { from { opacity: .5; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
 @media (max-width: 1120px) {
+  .attendance-workspace { grid-template-columns:minmax(0,1fr); }
   .student-overview-grid { grid-template-columns: minmax(0,1fr); }
   .student-calendar-card { grid-row: 1; }
   .student-week { grid-template-columns: repeat(3,minmax(0,1fr)); }

@@ -52,11 +52,24 @@ public class StudentServicesImpl implements StudentServices {
             throw badRequest("Use a single campus date, increasing times, and a passing score within the maximum.");
         }
         var previous = exams.exam(id);
+        Assessment assessment=input.assessment()!=null ? input.assessment()
+                : previous.map(row->Assessment.valueOf((String) row.get("assessment"))).orElse(Assessment.OTHER);
+        UUID makeupExam=input.assessment()!=null ? input.makeupExamFor()
+                : previous.map(row->(UUID) row.get("makeup_exam_for")).orElse(null);
+        if (assessment==Assessment.RE_MIDTERM) {
+            if (input.kind()!=ExamKind.REGULAR || makeupExam==null || !exams.validMakeup(id,input,makeupExam)) {
+                throw badRequest("Choose the published original midterm for this subject before scheduling its re-midterm.");
+            }
+        } else if (makeupExam!=null || (input.kind()==ExamKind.BACKLOG && assessment!=Assessment.OTHER)) {
+            throw badRequest("Only a re-midterm can link an original exam. Backlogs use their own category.");
+        }
         if (previous.isPresent()) {
             var exam = previous.get();
             if ("RELEASED".equals(exam.get("state")) || "CANCELLED".equals(exam.get("state"))
                     || !Objects.equals(input.revision(), exam.get("revision"))) throw stale();
             boolean sensitiveEdit = !input.offeringCode().equals(exam.get("offering_code"))
+                    || !assessment.name().equals(exam.get("assessment"))
+                    || !Objects.equals(makeupExam,exam.get("makeup_exam_for"))
                     || !input.kind().name().equals(exam.get("kind"))
                     || !instant(exam, "starts_at").equals(input.startsAt().toInstant())
                     || !instant(exam, "ends_at").equals(input.endsAt().toInstant())
@@ -74,7 +87,7 @@ public class StudentServicesImpl implements StudentServices {
         if (input.state() == ExamState.SCHEDULED && exams.overlaps(id, input)) {
             throw conflict("The room or cohort already has an exam during that time.");
         }
-        if (!exams.save(id, input, principal.id().toString())) throw stale();
+        if (!exams.save(id,input,assessment,makeupExam,principal.id().toString())) throw stale();
     }
 
     @Override
@@ -92,7 +105,10 @@ public class StudentServicesImpl implements StudentServices {
                 && Boolean.TRUE.equals(entry.get("eligible")))) {
             throw missing("Student is outside this exam's eligible roster.");
         }
-        checkScore(input.score(), row);
+        if (Boolean.TRUE.equals(input.absent())==(input.score()!=null)) {
+            throw badRequest("Enter a score or mark the student absent.");
+        }
+        if (input.score()!=null) checkScore(input.score(), row);
         if (!exams.saveScore(exam, student, input, principal.id())) throw stale();
         exams.touchExam(exam, principal.id());
     }
@@ -116,8 +132,8 @@ public class StudentServicesImpl implements StudentServices {
         if (instant(row, "ends_at").isAfter(Instant.now())) throw conflict("Results can be released after the exam ends.");
         var roster = exams.roster(exam);
         if (roster.isEmpty() || roster.stream().anyMatch(student -> !Boolean.TRUE.equals(student.get("eligible"))
-                || student.get("score") == null)) {
-            throw conflict("Every eligible student needs a mark. Remove draft marks for anyone outside the roster.");
+                || student.get("revision") == null)) {
+            throw conflict("Record a score or absence for every eligible student. Remove draft marks outside the roster.");
         }
         exams.release(exam, principal.id());
     }

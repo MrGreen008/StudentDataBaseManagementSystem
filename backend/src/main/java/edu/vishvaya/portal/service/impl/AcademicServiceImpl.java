@@ -81,6 +81,7 @@ public class AcademicServiceImpl implements AcademicService {
     @Transactional
     public void cancel(UUID id, Revision input, AccountPrincipal principal) {
         lock(principal);
+        if (academic.termClosed(id)) throw conflict("This term's attendance is archived.");
         if (!academic.cancelSession(id, input.revision(), principal.id().toString())) throw stale();
     }
 
@@ -92,6 +93,7 @@ public class AcademicServiceImpl implements AcademicService {
         var session = academic.session(id).orElseThrow(AcademicServiceImpl::missing);
         return Map.of("state", session.get("state"), "revision", session.get("revision"),
                 "started", !((Timestamp) session.get("starts_at")).toInstant().isAfter(Instant.now()),
+                "archived", academic.termClosed(id),
                 "students", attendance.roster(id));
     }
 
@@ -101,6 +103,7 @@ public class AcademicServiceImpl implements AcademicService {
         lock(principal);
         requireInstructor(id, principal);
         var session = academic.session(id).orElseThrow(AcademicServiceImpl::missing);
+        if (academic.termClosed(id)) throw conflict("This term's attendance is archived.");
         if ("SUBMITTED".equals(session.get("state"))
                 && ((Number) session.get("revision")).longValue() == input.revision() + 1
                 && attendance.matchesSubmission(id, input.marks())) {
@@ -140,6 +143,9 @@ public class AcademicServiceImpl implements AcademicService {
             throw stale();
         }
         var mark = attendance.mark(session, principal.id()).orElseThrow(AcademicServiceImpl::missing);
+        if (!"SUBMITTED".equals(academic.session(session).orElseThrow(AcademicServiceImpl::missing).get("state"))) {
+            throw conflict("Report a discrepancy after the instructor finalizes the register.");
+        }
         if (!input.markRevision().equals(mark.get("revision"))) throw stale();
         if (!attendance.openReport(id, session, principal.id(), input, (String) mark.get("mark"))) {
             throw conflict("You already have an open report for this class.");

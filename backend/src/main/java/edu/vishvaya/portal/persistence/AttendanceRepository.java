@@ -1,6 +1,7 @@
 package edu.vishvaya.portal.persistence;
 
 import edu.vishvaya.portal.api.AcademicRequests.*;
+import edu.vishvaya.portal.api.TeachingScheduleController.LiveMark;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -19,15 +20,17 @@ public class AttendanceRepository {
 
     public List<Map<String, Object>> roster(UUID session) {
         return jdbc.queryForList("""
-                SELECT p.account_id AS student_id,p.name AS student, NULL AS mark
+                SELECT p.account_id AS student_id,p.name AS student,m.mark,m.revision
                 FROM academic_session s JOIN academic_enrollment e ON e.offering_code=s.offering_code
                 JOIN student_profile p ON p.account_id=e.student_id
                 JOIN portal_account a ON a.id=p.account_id
+                LEFT JOIN attendance_records m ON m.session_id=s.id AND m.student_id=e.student_id
                 WHERE s.id=? AND s.state='SCHEDULED' AND p.active AND a.enabled AND a.role='STUDENT'
                     AND (s.starts_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN e.starts_on AND e.ends_on
-                UNION ALL
-                SELECT m.student_id,a.display_name AS student,m.mark
-                FROM attendance_mark m JOIN portal_account a ON a.id=m.student_id WHERE m.session_id=?
+                UNION
+                SELECT m.student_id,COALESCE(p.name,a.display_name) AS student,m.mark,m.revision
+                FROM attendance_records m JOIN portal_account a ON a.id=m.student_id
+                LEFT JOIN student_profile p ON p.account_id=m.student_id WHERE m.session_id=?
                 ORDER BY student,student_id
                 """, session, session);
     }
@@ -36,12 +39,33 @@ public class AttendanceRepository {
         jdbc.batchUpdate("""
                 INSERT INTO attendance_mark (session_id,student_id,mark,submitted_mark,created_by,updated_by)
                 VALUES (?,?,?,?,?,?)
+                ON CONFLICT (session_id,student_id) DO UPDATE SET mark=EXCLUDED.mark,
+                    submitted_mark=EXCLUDED.submitted_mark,updated_by=EXCLUDED.updated_by,
+                    revision=attendance_mark.revision+CASE WHEN attendance_mark.mark<>EXCLUDED.mark THEN 1 ELSE 0 END
                 """, input.marks().entrySet().stream()
                 .map(entry -> new Object[]{session, entry.getKey(), entry.getValue().name(), entry.getValue().name(),
                         actor, actor}).toList());
         jdbc.update("""
                 UPDATE academic_session SET state='SUBMITTED',revision=revision+1,updated_by=? WHERE id=?
                 """, actor, session);
+    }
+
+    public boolean liveMark(UUID session, UUID student, LiveMark input, String actor) {
+        int changed;
+        if (input.revision()==null) {
+            changed=jdbc.update("""
+                    INSERT INTO attendance_mark (session_id,student_id,mark,submitted_mark,created_by,updated_by)
+                    VALUES (?,?,?,?,?,?) ON CONFLICT DO NOTHING
+                    """,session,student,input.mark().name(),input.mark().name(),actor,actor);
+        } else {
+            changed=jdbc.update("""
+                    UPDATE attendance_mark SET mark=?,revision=revision+1,updated_by=?
+                    WHERE session_id=? AND student_id=? AND revision=?
+                    """,input.mark().name(),actor,session,student,input.revision());
+        }
+        if (changed!=1) return false;
+        jdbc.update("UPDATE academic_session SET revision=revision+1,updated_by=? WHERE id=?",actor,session);
+        return true;
     }
 
     public boolean matchesSubmission(UUID session, Map<UUID, Mark> marks) {
@@ -54,8 +78,8 @@ public class AttendanceRepository {
 
     public List<Map<String, Object>> history(UUID student) {
         return jdbc.queryForList("""
-                SELECT s.id AS session_id,s.starts_at,o.name AS course,m.mark,m.revision
-                FROM attendance_mark m JOIN academic_session s ON s.id=m.session_id
+                SELECT s.id AS session_id,s.starts_at,o.name AS course,o.code AS offering_code,m.mark,m.revision
+                FROM attendance_records m JOIN academic_session s ON s.id=m.session_id
                 JOIN course_offering o ON o.code=s.offering_code
                 WHERE m.student_id=? ORDER BY s.starts_at DESC,s.id
                 """, student);

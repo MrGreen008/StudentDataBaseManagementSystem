@@ -5,6 +5,7 @@ import edu.vishvaya.portal.persistence.AttendanceRepository;
 import edu.vishvaya.portal.persistence.ExamRepository;
 import edu.vishvaya.portal.persistence.PortalNoticeRepository;
 import edu.vishvaya.portal.persistence.StudentWorkspaceRepository;
+import edu.vishvaya.portal.persistence.TeachingScheduleRepository;
 import edu.vishvaya.portal.service.StudentWorkspace;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -35,14 +36,17 @@ public class StudentWorkspaceImpl implements StudentWorkspace {
     private final AttendanceRepository attendance;
     private final ExamRepository exams;
     private final PortalNoticeRepository notices;
+    private final TeachingScheduleRepository teaching;
 
     public StudentWorkspaceImpl(StudentWorkspaceRepository students, AcademicRepository academic,
-                                AttendanceRepository attendance, ExamRepository exams, PortalNoticeRepository notices) {
+                                AttendanceRepository attendance, ExamRepository exams, PortalNoticeRepository notices,
+                                TeachingScheduleRepository teaching) {
         this.students = students;
         this.academic = academic;
         this.attendance = attendance;
         this.exams = exams;
         this.notices = notices;
+        this.teaching = teaching;
     }
 
     @Override
@@ -67,6 +71,7 @@ public class StudentWorkspaceImpl implements StudentWorkspace {
         return Map.of(
                 "classes", academic.timetable("STUDENT", student, start, end),
                 "attendance", attendance.history(student).stream().filter(row -> inMonth(row, period)).toList(),
+                "holidays", teaching.holidays(month,month.plusMonths(1)),
                 "exams", exams.schedules("STUDENT", student).stream()
                         .filter(row -> !"CANCELLED".equals(row.get("state")) && inMonth(row, period)).toList(),
                 "notices", notices.inbox(student).stream()

@@ -2,6 +2,7 @@ package edu.vishvaya.portal.persistence;
 
 import edu.vishvaya.portal.api.StudentServicesRequests.Exam;
 import edu.vishvaya.portal.api.StudentServicesRequests.Score;
+import edu.vishvaya.portal.api.StudentServicesRequests.Assessment;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
@@ -38,6 +39,9 @@ public class ExamRepository {
             JOIN portal_account a ON a.id=e.student_id
             WHERE e.offering_code=x.offering_code AND p.active AND a.enabled AND a.role='STUDENT'
                 AND (x.starts_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN e.starts_on AND e.ends_on
+                AND (x.makeup_exam_for IS NULL OR EXISTS (
+                    SELECT 1 FROM exam_result missed WHERE missed.exam_id=x.makeup_exam_for
+                        AND missed.student_id=e.student_id AND missed.score IS NULL))
             """;
     private static final String BACKLOG_ROSTER = """
             SELECT r.student_id FROM student_service_request r
@@ -71,30 +75,39 @@ public class ExamRepository {
                 """, Boolean.class, input.offeringCode(), id, input.endsAt(), input.startsAt(), input.room().strip());
     }
 
-    public boolean save(UUID id, Exam input, String actor) {
+    public boolean validMakeup(UUID id, Exam input, UUID original) {
+        return jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM college_exam WHERE id=? AND id<>? AND offering_code=?
+                    AND state='RELEASED' AND assessment IN ('MIDTERM_1','MIDTERM_2') AND ends_at<=?)
+                """, Boolean.class,original,id,input.offeringCode(),input.startsAt());
+    }
+
+    public boolean save(UUID id, Exam input, Assessment assessment, UUID makeupExam, String actor) {
         if (input.revision() == null) {
             return jdbc.update("""
                     INSERT INTO college_exam (id,offering_code,title,kind,room,starts_at,ends_at,max_score,
-                        pass_score,state,created_by,updated_by) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+                        pass_score,state,created_by,updated_by,assessment,makeup_exam_for) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)
                     ON CONFLICT DO NOTHING
                     """, id, input.offeringCode(), input.title().strip(), input.kind().name(), input.room().strip(),
                     input.startsAt(), input.endsAt(), input.maxScore(), input.passScore(), input.state().name(),
-                    actor, actor) == 1;
+                    actor, actor, assessment.name(), makeupExam) == 1;
         }
         return jdbc.update("""
                 UPDATE college_exam SET offering_code=?,title=?,kind=?,room=?,starts_at=?,ends_at=?,max_score=?,
-                    pass_score=?,state=?,revision=revision+1,updated_by=?
+                    pass_score=?,state=?,revision=revision+1,updated_by=?,assessment=?,makeup_exam_for=?
                 WHERE id=? AND revision=? AND state IN ('DRAFT','SCHEDULED')
                 """, input.offeringCode(), input.title().strip(), input.kind().name(), input.room().strip(),
                 input.startsAt(), input.endsAt(), input.maxScore(), input.passScore(), input.state().name(),
-                actor, id, input.revision()) == 1;
+                actor, assessment.name(), makeupExam,id,input.revision()) == 1;
     }
 
     public List<Map<String, Object>> schedules(String role, UUID viewer) {
         String query = """
                 SELECT x.id,x.offering_code,o.name AS course,o.cohort_code,o.term_code,x.title,x.kind,x.room,
-                    x.starts_at,x.ends_at,x.max_score,x.pass_score,x.state,x.released_at,x.revision
+                    x.starts_at,x.ends_at,x.max_score,x.pass_score,x.state,x.released_at,x.revision,
+                    x.assessment,x.makeup_exam_for,t.name AS term,t.semester_number,t.starts_on::text AS term_starts
                 FROM college_exam x JOIN course_offering o ON o.code=x.offering_code
+                JOIN academic_term t ON t.code=o.term_code
                 """;
         String order = " ORDER BY x.starts_at DESC,x.title,x.id";
         return switch (role) {
@@ -148,7 +161,8 @@ public class ExamRepository {
                     SELECT m.student_id FROM exam_result m JOIN college_exam x ON x.id=m.exam_id
                     WHERE x.id=? AND x.state='RELEASED'
                 )
-                SELECT a.id AS student_id,a.display_name AS student,m.score,m.revision,(e.student_id IS NOT NULL) AS eligible
+                SELECT a.id AS student_id,a.display_name AS student,m.score,m.revision,(e.student_id IS NOT NULL) AS eligible,
+                    (m.student_id IS NOT NULL AND m.score IS NULL) AS absent
                 FROM eligible e FULL JOIN (SELECT * FROM exam_result WHERE exam_id=?) m USING (student_id)
                 JOIN portal_account a ON a.id=COALESCE(e.student_id,m.student_id)
                 ORDER BY a.display_name,a.id
@@ -166,9 +180,12 @@ public class ExamRepository {
         return jdbc.queryForList("""
                 SELECT x.id AS exam_id,x.title,o.name AS course,x.kind,x.starts_at,x.released_at,
                     t.code AS term_code,t.name AS term,t.semester_number,t.starts_on::text AS term_starts,
-                    c.course_kind,
+                    c.course_kind,x.assessment,
+                    (SELECT string_agg(DISTINCT f.name, ', ' ORDER BY f.name) FROM faculty_assignment a
+                        JOIN faculty_profile f ON f.code=a.faculty_code WHERE a.offering_code=o.code) AS instructor,
                     m.score,x.max_score,x.pass_score,
-                    CASE WHEN m.score>=x.pass_score THEN 'PASS' ELSE 'FAIL' END AS outcome,m.updated_at
+                    CASE WHEN m.score IS NULL THEN 'ABSENT'
+                        WHEN m.score>=x.pass_score THEN 'PASS' ELSE 'FAIL' END AS outcome,m.updated_at
                 FROM exam_result m JOIN college_exam x ON x.id=m.exam_id JOIN course_offering o ON o.code=x.offering_code
                 JOIN academic_term t ON t.code=o.term_code JOIN college_course c ON c.code=o.course_code
                 WHERE m.student_id=? AND x.state='RELEASED' ORDER BY x.starts_at DESC,x.id

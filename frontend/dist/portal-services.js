@@ -1,4 +1,8 @@
 const examStates = {DRAFT: 'Draft', SCHEDULED: 'Scheduled', CANCELLED: 'Cancelled', RELEASED: 'Results published'};
+const examAssessments = {
+  MIDTERM_1:'Midterm 1', MIDTERM_2:'Midterm 2', RE_MIDTERM:'Re-midterm',
+  END_SEM:'End-sem examination', END_SEM_PRACTICAL:'End-sem practicals', OTHER:'Other assessments'
+};
 const serviceKinds = {
   BACKLOG: 'Backlog registration', REVALUATION: 'Revaluation', RESULT_CORRECTION: 'Result correction',
   BONA_FIDE: 'Bona fide certificate', SCHOLARSHIP: 'Scholarship guidance', ACCOUNT_SUPPORT: 'Account support'
@@ -10,7 +14,8 @@ const generalServices = ['BONA_FIDE', 'SCHOLARSHIP', 'ACCOUNT_SUPPORT'];
 const examFields = ['title', 'course', 'kind_label', 'start_time', 'end_time', 'room', 'exam_status'];
 
 function studentServicePanels(dashboard, account) {
-  academicSection(dashboard, 'Exam schedules', content => examsPanel(content, account.role));
+  academicSection(dashboard, 'Exam schedules', content => account.role==='STUDENT'
+    ? studentExamSchedulePanel(content) : examsPanel(content,account.role));
   if (account.role === 'ADMIN') {
     academicSection(dashboard, 'Student requests', content => serviceRequestsPanel(content, true));
     academicSection(dashboard, 'Office guidance', content => serviceOfficesPanel(content, true));
@@ -22,29 +27,24 @@ function studentServicePanels(dashboard, account) {
 }
 
 function examsPanel(content, role) {
-  const admin = role === 'ADMIN', student = role === 'STUDENT';
+  const admin = role === 'ADMIN';
   const api = '/api/' + role.toLowerCase() + '/exams';
   const area = element('div'), table = element('div');
   if (admin) content.append(academicAction('Create exam', () => edit()));
   content.append(element('p', 'Exam times are shown in IST.'), area, table);
   async function load() {
-    const [exams, backlog] = await Promise.all([request(api), student ? request('/api/student/backlog-exams') : []]);
+    const exams = await request(api);
     area.replaceChildren();
-    const options = new Set(backlog.map(row => row.id));
     const rows = exams.map(row => ({...row, start_time: campusLabel(row.starts_at), end_time: campusLabel(row.ends_at),
-      kind_label: row.kind === 'REGULAR' ? 'Regular' : 'Backlog', exam_status: examStates[row.state]}));
+      kind_label: row.kind === 'REGULAR' ? examAssessments[row.assessment] : 'Backlog', exam_status: examStates[row.state]}));
     renderTable(table, rows, role === 'FACULTY' ? null : choose, {
       fields: admin ? [...examFields, 'cohort_code', 'max_score', 'pass_score'] : examFields,
-      actionLabel: row => admin ? 'Manage' : options.has(row.id) ? 'Register for backlog' : null,
+      actionLabel: 'Manage',
       emptyMessage: 'No exams to show.'
     });
     return rows;
   }
   function choose(row) {
-    if (student) {
-      submitServiceRequest(area, 'BACKLOG', row.id, row.title, load);
-      return;
-    }
     manage(row).catch(error => { status.textContent = error.message; });
   }
   async function manage(row) {
@@ -60,8 +60,8 @@ function examsPanel(content, role) {
     const roster = await request(api + '/' + row.id + '/roster');
     if (!area.contains(controls)) return;
     const marks = element('div'), scoreEditor = element('div');
-    const complete = roster.length > 0 && roster.every(entry => entry.eligible && entry.score != null);
-    const count = roster.filter(entry => entry.eligible && entry.score != null).length;
+    const complete = roster.length > 0 && roster.every(entry => entry.eligible && entry.revision != null);
+    const count = roster.filter(entry => entry.eligible && entry.revision != null).length;
     area.append(element('p', count + ' marked of ' + roster.filter(entry => entry.eligible).length + ' eligible students'),
       scoreEditor, marks);
     if (row.state === 'SCHEDULED' && complete) {
@@ -72,23 +72,27 @@ function examsPanel(content, role) {
         status.textContent = 'Results published.';
       }));
     }
-    renderTable(marks, roster, row.state === 'SCHEDULED' ? entry => editScore(row, entry, scoreEditor) : null, {
-      fields: ['student', 'score', 'eligible'],
+    renderTable(marks, roster.map(entry=>({...entry,result:entry.absent?'Absent':entry.score})),
+      row.state === 'SCHEDULED' ? entry => editScore(row, entry, scoreEditor) : null, {
+      fields: ['student', 'result', 'eligible'],
       actionLabel: entry => entry.eligible ? 'Enter score' : 'Review draft score',
       emptyMessage: 'No eligible students. Check enrollment or approved backlog registrations.'
     });
     revealEditor(area);
   }
   async function edit(row = {}) {
-    const offerings = await request('/api/admin/setup/offerings');
+    const [offerings,exams] = await Promise.all([request('/api/admin/setup/offerings'),request(api)]);
     const form = academicEditor(area, row.id ? 'Edit exam' : 'New exam',
-      ['title', 'offering_code', 'kind', 'room', 'start_time', 'end_time', 'max_score', 'pass_score', 'state'],
+      ['title', 'offering_code', 'kind', 'assessment', 'makeup_exam_for', 'room', 'start_time', 'end_time',
+        'max_score', 'pass_score', 'state'],
       {max_score: 100, pass_score: 40, ...row}, async values => {
         await mutate(api + '/' + id, {
           title: values.title, offeringCode: values.offering_code, kind: values.kind, room: values.room,
           startsAt: values.start_time + ':00+05:30', endsAt: values.end_time + ':00+05:30',
           maxScore: Number(values.max_score), passScore: Number(values.pass_score),
-          state: values.state, revision: row.revision ?? null
+          state: values.state, revision: row.revision ?? null,
+          assessment:values.kind==='BACKLOG'?'OTHER':values.assessment,
+          makeupExamFor:values.assessment==='RE_MIDTERM' && values.kind==='REGULAR'?values.makeup_exam_for:null
         });
         await load();
       });
@@ -98,6 +102,22 @@ function examsPanel(content, role) {
       row.offering_code);
     replaceWithSelect(form, 'kind', [academicOption('REGULAR', 'Regular'), academicOption('BACKLOG', 'Backlog')],
       row.kind || 'REGULAR');
+    replaceWithSelect(form,'assessment',Object.entries(examAssessments).map(([value,label])=>academicOption(value,label)),
+      row.assessment || 'OTHER');
+    function setMakeup() {
+      const regular=form.elements.kind.value==='REGULAR';
+      const makeup=regular && form.elements.assessment.value==='RE_MIDTERM';
+      form.elements.assessment.closest('label').hidden=!regular;
+      const offering=form.elements.offering_code.value;
+      const previous=form.elements.makeup_exam_for.value;
+      const choices=exams.filter(exam=>exam.state==='RELEASED' && exam.offering_code===offering
+        && ['MIDTERM_1','MIDTERM_2'].includes(exam.assessment)).map(exam=>academicOption(exam.id,exam.title));
+      replaceWithSelect(form,'makeup_exam_for',choices,choices.some(item=>item.value===previous)?previous:'',
+        !makeup);
+      form.elements.makeup_exam_for.closest('label').hidden=!makeup;
+    }
+    for (const key of ['kind','offering_code','assessment']) form.elements[key].addEventListener('change',setMakeup);
+    setMakeup();
     const states = row.id ? ['DRAFT', 'SCHEDULED', 'CANCELLED'] : ['DRAFT', 'SCHEDULED'];
     replaceWithSelect(form, 'state', states.map(value => academicOption(value, examStates[value])), row.state || 'DRAFT');
     for (const field of ['start_time', 'end_time']) {
@@ -120,15 +140,26 @@ function examsPanel(content, role) {
   function editScore(exam, entry, scoreEditor) {
     const url = api + '/' + exam.id + '/scores/' + entry.student_id;
     if (entry.eligible) {
-      const form = academicEditor(scoreEditor, 'Score for ' + entry.student, ['score'], entry, async values => {
-        await mutate(url, {score: Number(values.score), examRevision: exam.revision, revision: entry.revision ?? null});
+      const form = academicEditor(scoreEditor, 'Score for ' + entry.student, ['exam_attendance','score'], entry, async values => {
+        const absent=values.exam_attendance==='ABSENT';
+        await mutate(url, {score:absent?null:Number(values.score),absent,
+          examRevision: exam.revision, revision: entry.revision ?? null});
         await refreshRegister(exam.id);
       });
       configureScore(form.elements.score, exam.max_score, true);
+      replaceWithSelect(form,'exam_attendance',[academicOption('PRESENT','Enter score'),academicOption('ABSENT','Absent')],
+        entry.absent?'ABSENT':'PRESENT');
+      function showScore() {
+        const shown=form.elements.exam_attendance.value==='PRESENT';
+        form.elements.score.required=shown;
+        form.elements.score.closest('label').hidden=!shown;
+      }
+      form.elements.exam_attendance.addEventListener('change',showScore);
+      showScore();
     } else {
       scoreEditor.replaceChildren(element('p', entry.student + ' is outside the current exam roster.'));
     }
-    if (entry.score != null) {
+    if (entry.revision != null) {
       scoreEditor.append(academicAction('Discard draft score', async () => {
         if (!window.confirm('Discard this draft score?')) return;
         await mutate(url, {revision: entry.revision}, 'DELETE');
