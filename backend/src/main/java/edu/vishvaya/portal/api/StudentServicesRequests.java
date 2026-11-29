@@ -10,6 +10,7 @@ public final class StudentServicesRequests {
 
     public enum ExamKind { REGULAR, BACKLOG }
     public enum ExamState { DRAFT, SCHEDULED, CANCELLED, RELEASED }
+    public enum Assessment { MIDTERM_1, MIDTERM_2, RE_MIDTERM, END_SEM, END_SEM_PRACTICAL, OTHER }
     public enum Kind { BACKLOG, REVALUATION, RESULT_CORRECTION, BONA_FIDE, SCHOLARSHIP, ACCOUNT_SUPPORT }
     public enum RequestState { SUBMITTED, IN_REVIEW, APPROVED, REJECTED, COMPLETED }
 
@@ -18,10 +19,11 @@ public final class StudentServicesRequests {
                        @NotNull OffsetDateTime startsAt, @NotNull OffsetDateTime endsAt,
                        @NotNull @Positive @Digits(integer=5,fraction=2) BigDecimal maxScore,
                        @NotNull @Positive @Digits(integer=5,fraction=2) BigDecimal passScore,
-                       @NotNull ExamState state, @PositiveOrZero Long revision) {}
+                       @NotNull ExamState state, @PositiveOrZero Long revision,
+                       Assessment assessment, UUID makeupExamFor) {}
 
-    public record Score(@NotNull @PositiveOrZero @Digits(integer=5,fraction=2) BigDecimal score,
-                        @NotNull @PositiveOrZero Long examRevision, @PositiveOrZero Long revision) {}
+    public record Score(@PositiveOrZero @Digits(integer=5,fraction=2) BigDecimal score,
+                        @NotNull @PositiveOrZero Long examRevision, @PositiveOrZero Long revision, Boolean absent) {}
 
     public record Submission(@NotNull Kind kind, UUID examId, @NotBlank @Size(max=1000) String details) {}
 

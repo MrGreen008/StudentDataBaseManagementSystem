@@ -29,7 +29,8 @@ public class SecurityConfiguration {
                 .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                 .requestMatchers(HttpMethod.GET, "/", "/index.html", "/app.js", "/styles.css",
                         "/images/**", "/portal.html", "/portal.js", "/portal-workspace.js", "/portal-access.js",
-                        "/portal-academic.js", "/portal-services.js", "/portal-student.js", "/portal-student.css", "/portal.css",
+                        "/portal-academic.js", "/portal-services.js", "/portal-student.js", "/portal-student.css",
+                        "/portal-help.js", "/portal-help.css", "/portal.css",
                         "/api/auth/csrf", "/api/auth/captcha", "/api/public/announcements", "/api/public/overview",
                         "/api/public/departments", "/actuator/health").permitAll()
                 .requestMatchers(HttpMethod.GET, "/swagger-ui.html", "/swagger-ui/**",

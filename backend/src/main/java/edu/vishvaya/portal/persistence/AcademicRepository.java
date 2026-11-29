@@ -46,7 +46,8 @@ public class AcademicRepository {
 
     public List<Map<String, Object>> teachingChoices() {
         return jdbc.queryForList("""
-                SELECT f.account_id AS instructor_id, f.name AS instructor, o.code AS offering_code, o.name AS course
+                SELECT f.account_id AS instructor_id, f.name AS instructor, o.code AS offering_code, o.name AS course,
+                    t.semester_number,t.name AS term,o.cohort_code
                 FROM faculty_assignment a JOIN faculty_profile f ON f.code=a.faculty_code
                 JOIN portal_account p ON p.id=f.account_id JOIN course_offering o ON o.code=a.offering_code
                 JOIN academic_term t ON t.code=o.term_code
@@ -61,6 +62,7 @@ public class AcademicRepository {
                     JOIN student_profile p ON p.cohort_code=o.cohort_code
                     JOIN portal_account a ON a.id=p.account_id
                     WHERE o.code=? AND p.account_id=? AND p.active AND o.active AND t.active
+                        AND t.attendance_closed_at IS NULL
                         AND a.enabled AND a.role='STUDENT' AND ? >= t.starts_on AND ? <= t.ends_on)
                 """, Boolean.class, offering, student, input.startsOn(), input.endsOn());
     }
@@ -84,7 +86,8 @@ public class AcademicRepository {
                 JOIN faculty_assignment a ON a.offering_code=o.code JOIN faculty_profile f ON f.code=a.faculty_code
                 JOIN portal_account p ON p.id=f.account_id
                 WHERE o.code=? AND f.account_id=? AND a.active AND f.active AND o.active AND t.active
-                    AND p.role='FACULTY' AND p.enabled AND ? >= t.starts_on AND ? <= t.ends_on
+                    AND p.role='FACULTY' AND p.enabled AND t.attendance_closed_at IS NULL
+                    AND ? >= t.starts_on AND ? <= t.ends_on
                 """, String.class, input.offeringCode(), input.instructorId(), firstDate, lastDate).stream().findFirst();
     }
 
@@ -113,6 +116,7 @@ public class AcademicRepository {
                 UPDATE academic_session SET offering_code=?,instructor_id=?,cohort_code=?,room=?,starts_at=?,ends_at=?,
                     state='SCHEDULED',revision=revision+1,updated_by=?
                 WHERE id=? AND revision=? AND state<>'SUBMITTED'
+                    AND NOT EXISTS (SELECT 1 FROM attendance_records m WHERE m.session_id=academic_session.id)
                 """, input.offeringCode(), input.instructorId(), cohort, input.room().strip(), input.startsAt(),
                 input.endsAt(), actor, id, input.revision()) == 1;
     }
@@ -121,15 +125,17 @@ public class AcademicRepository {
         return jdbc.update("""
                 UPDATE academic_session SET state='CANCELLED',revision=revision+1,updated_by=?
                 WHERE id=? AND revision=? AND state='SCHEDULED'
+                    AND NOT EXISTS (SELECT 1 FROM attendance_records m WHERE m.session_id=academic_session.id)
                 """, actor, id, revision) == 1;
     }
 
     public List<Map<String, Object>> timetable(String role, UUID account, OffsetDateTime start, OffsetDateTime end) {
         String query = """
-                SELECT s.id,s.offering_code,o.name AS course,s.room,s.cohort_code,
+                SELECT s.id,s.offering_code,o.name AS course,s.room,s.cohort_code,o.term_code,c.course_kind,s.weekly_slot_id,
                     s.starts_at,s.ends_at,s.state,s.revision,s.instructor_id,a.display_name AS instructor,
                     v.state AS availability,v.updated_at AS availability_updated_at
                 FROM academic_session s JOIN course_offering o ON o.code=s.offering_code
+                JOIN college_course c ON c.code=o.course_code
                 JOIN portal_account a ON a.id=s.instructor_id
                 LEFT JOIN LATERAL (
                     SELECT state,updated_at FROM faculty_availability
@@ -143,7 +149,7 @@ public class AcademicRepository {
         return switch (role) {
             case "FACULTY" -> jdbc.queryForList(query + " AND s.instructor_id=? AND " + TEACHES + order, start, end, account);
             case "STUDENT" -> jdbc.queryForList(query + " AND (" + ENROLLED + """
-                     OR EXISTS (SELECT 1 FROM attendance_mark m WHERE m.session_id=s.id AND m.student_id=?))
+                     OR EXISTS (SELECT 1 FROM attendance_records m WHERE m.session_id=s.id AND m.student_id=?))
                     """ + order, start, end, account, account);
             default -> jdbc.queryForList(query + order, start, end);
         };
@@ -152,6 +158,13 @@ public class AcademicRepository {
     public boolean assigned(UUID session, UUID instructor) {
         return jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM academic_session s WHERE s.id=? AND s.instructor_id=? AND "
                 + TEACHES + ")", Boolean.class, session, instructor);
+    }
+
+    public boolean termClosed(UUID session) {
+        return jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM academic_session s JOIN course_offering o ON o.code=s.offering_code
+                    JOIN academic_term t ON t.code=o.term_code WHERE s.id=? AND t.attendance_closed_at IS NOT NULL)
+                """,Boolean.class,session);
     }
 
     public List<Map<String, Object>> availability(UUID instructor) {

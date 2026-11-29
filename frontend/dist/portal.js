@@ -266,6 +266,7 @@ async function loadDashboard(account) {
     });
     dashboard.insertBefore(navigation, panels[0]);
   }
+  if (account.role === 'STUDENT') studentHelpWidgets(dashboard);
 }
 const optionalCollegeFields = ['semester_number','course_kind','enrollment_number','date_of_birth','advisor_account_id'];
 async function collegeTools(container) {

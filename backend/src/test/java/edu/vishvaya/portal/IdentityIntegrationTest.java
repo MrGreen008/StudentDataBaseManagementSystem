@@ -58,7 +58,7 @@ class IdentityIntegrationTest {
         org.flywaydb.core.Flyway.configure()
                 .dataSource(System.getenv("R2_TEST_DATABASE_URL"), "postgres",
                         System.getenv("R2_TEST_DATABASE_PASSWORD"))
-                .locations("classpath:db/migration").target("9").load().migrate();
+                .locations("classpath:db/migration").target("10").load().migrate();
         properties.add("spring.datasource.url", () -> System.getenv("R2_TEST_DATABASE_URL"));
         properties.add("spring.datasource.username", () -> "postgres");
         properties.add("spring.datasource.password", () -> System.getenv("R2_TEST_DATABASE_PASSWORD"));
@@ -103,6 +103,9 @@ class IdentityIntegrationTest {
         accounts.bootstrap("ignored.admin", UUID.randomUUID().toString());
         assertEquals(1, accounts.list().size());
         assertEquals(401, call(browser, "GET", "/api/admin/accounts", "", null, null).statusCode());
+        assertEquals(200, call(browser, "GET", "/portal-help.js", "", null, null).statusCode());
+        assertEquals(200, call(browser, "GET", "/portal-help.css", "", null, null).statusCode());
+        assertEquals(401, call(browser, "GET", "/api/student/services/offices", "", null, null).statusCode());
         assertEquals(403, call(browser, "POST", "/api/auth/login", "", null, null).statusCode());
         token();
         String anonymousSession = cookies.getCookieStore().getCookies().getFirst().getValue();
@@ -143,6 +146,7 @@ class IdentityIntegrationTest {
         accounts.changePassword(student.id(), 0, studentPassword, studentPermanent);
         assertEquals(401, call(browser, "GET", "/api/auth/me", "", null, null).statusCode());
         assertEquals(204, login("student.one", studentPermanent));
+        assertEquals(200, call(browser, "GET", "/api/student/services/offices", "", null, null).statusCode());
         var results = call(browser, "GET", "/api/student/results", "", null, null);
         assertEquals(200, results.statusCode());
         assertTrue(results.body().contains("\"outcome\":\"PASS\""));
@@ -152,6 +156,7 @@ class IdentityIntegrationTest {
         assertEquals(200, calendar.statusCode());
         assertTrue(calendar.body().contains("Synthetic holiday"));
         assertTrue(calendar.body().contains("Synthetic exam"));
+        assertTrue(calendar.body().contains("Maha Shivaratri"));
         assertFalse(calendar.body().contains("Private administrator date"));
         assertEquals(400, call(browser, "GET", "/api/student/calendar?month=2026-02-02", "", null, null).statusCode());
         assertEquals(404, call(browser, "GET", "/api/student/workspace-profile/photo", "", null, null).statusCode());
@@ -280,6 +285,7 @@ class IdentityIntegrationTest {
         assignment.put("active", false);
         college.save("assignments", assignment, admin);
         assertThrows(ResponseStatusException.class, () -> portalNotices.save(facultyNotice, cohortNotice, teacher.id()));
+        recurringSchedule(admin,teacher.id());
         for (String audience : List.of("STUDENT", "ADMIN")) {
             String title = audience.equals("STUDENT") ? "Synthetic holiday" : "Private administrator date";
             portalNotices.save(UUID.randomUUID(), new edu.vishvaya.portal.api.PortalNoticeRequest(title,
@@ -338,6 +344,42 @@ class IdentityIntegrationTest {
                 "application/json", csrf).statusCode());
         assertEquals(204, call(browser, "POST", exam + "/release", "{\"revision\":1}",
                 "application/json", csrf).statusCode());
+        UUID original=UUID.randomUUID();
+        String midterm="/api/admin/exams/"+original;
+        String missed=schedule.replace("Synthetic exam","Missed midterm")
+                .replace("T10:00:00","T12:00:00").replace("T11:00:00","T13:00:00")
+                .replace("\"state\":\"SCHEDULED\"","\"state\":\"SCHEDULED\",\"assessment\":\"MIDTERM_2\"");
+        assertEquals(204,call(browser,"PUT",midterm,missed,"application/json",csrf).statusCode());
+        assertEquals(204,call(browser,"PUT",midterm+"/scores/"+student,"{\"examRevision\":0,\"absent\":true}",
+                "application/json",csrf).statusCode());
+        assertEquals(204,call(browser,"POST",midterm+"/release","{\"revision\":1}",
+                "application/json",csrf).statusCode());
+        String makeup="/api/admin/exams/"+UUID.randomUUID();
+        String replacement=missed.replace("Missed midterm","Synthetic re-midterm")
+                .replace("2026-02-02","2026-02-05").replace("\"MIDTERM_2\"",
+                    "\"RE_MIDTERM\",\"makeupExamFor\":\""+original+"\"");
+        assertEquals(204,call(browser,"PUT",makeup,replacement,"application/json",csrf).statusCode());
+        assertTrue(call(browser,"GET",makeup+"/roster","",null,null).body().contains(student.toString()));
+    }
+
+    private void recurringSchedule(UUID admin,UUID teacher) throws Exception {
+        var today=java.time.LocalDate.now(java.time.ZoneId.of("Asia/Kolkata"));
+        college.save("terms",java.util.Map.of("code","t2","name","Future demo term","semester_number",2,
+                "starts_on",today.plusDays(1).toString(),"ends_on",today.plusDays(35).toString(),"active",true),admin);
+        college.save("offerings",java.util.Map.of("code","o2","name","Future computing","course_code","cs101",
+                "cohort_code","2026","term_code","t2","active",true),admin);
+        college.save("assignments",java.util.Map.of("code","a2","name","Future assignment","faculty_code","f1",
+                "offering_code","o2","active",true),admin);
+        UUID slot=UUID.randomUUID();
+        String path="/api/admin/academic/weekly-slots/";
+        String body="""
+                {"offeringCode":"o2","instructorId":"%s","weekday":1,"startTime":"09:00",
+                    "endTime":"10:00","room":"Synthetic weekly room","active":true}
+                """.formatted(teacher);
+        String csrf=token();
+        assertEquals(204,call(browser,"PUT",path+slot,body,"application/json",csrf).statusCode());
+        assertEquals(409,call(browser,"PUT",path+UUID.randomUUID(),body,"application/json",csrf).statusCode());
+        assertTrue(jdbc.queryForObject("SELECT count(*) FROM academic_session WHERE weekly_slot_id=?",Long.class,slot)>1);
     }
 
     private void registrationAndRecovery() throws Exception {

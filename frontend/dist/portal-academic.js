@@ -62,7 +62,11 @@ function academicPanels(dashboard, account) {
     academicSection(dashboard, 'Academic bulletins', studentBulletinPanel);
     return;
   }
-  if (account.role === 'ADMIN') academicSection(dashboard, 'Enrollments', content => enrollmentPanel(content, api, true));
+  if (account.role === 'ADMIN') {
+    academicSection(dashboard, 'Enrollments', content => enrollmentPanel(content, api, true));
+    academicSection(dashboard, 'Weekly timetable', content => weeklySlotsPanel(content, api));
+    academicSection(dashboard, 'Attendance archive', content => attendanceArchivePanel(content,api));
+  }
   academicSection(dashboard, 'Timetable', content => timetablePanel(content, api, account.role));
   academicSection(dashboard, 'Attendance', content => attendancePanel(content, api));
   if (account.role !== 'STUDENT') {
@@ -205,7 +209,7 @@ function timetablePanel(content, api, role) {
     const register = await request(url);
     area.replaceChildren(element('h4', row.course + ' register'), element('p', campusLabel(row.starts_at)));
     const close = academicAction('Close register', () => area.replaceChildren());
-    if (register.state === 'SUBMITTED') {
+    if (register.state === 'SUBMITTED' || register.archived) {
       const result = area.appendChild(element('div'));
       renderTable(result, register.students, null, {fields: ['student', 'mark']});
     } else if (register.state === 'CANCELLED') {
@@ -213,31 +217,133 @@ function timetablePanel(content, api, role) {
     } else if (!register.started || !register.students.length) {
       area.append(element('p', !register.started ? 'Attendance opens when the class starts.' : 'No students enrolled for this class date.'));
     } else {
-      const form = element('form');
-      for (const student of register.students) {
-        const label = element('label', student.student), input = element('input');
-        input.name = student.student_id;
-        label.append(input);
-        form.append(label);
-        replaceWithSelect(form, input.name, academicMarkChoices, '');
-      }
-      const save = element('button', 'Submit attendance');
-      save.type = 'submit';
-      form.append(save);
-      form.addEventListener('submit', event => {
-        event.preventDefault();
-        submit(form, async () => {
-          await mutate(url, {revision: register.revision, marks: Object.fromEntries(new FormData(form))});
-          await load();
-          status.textContent = 'Attendance submitted.';
-        });
+      liveRegister(area,register,url,async()=>{
+        await load();
+        status.textContent='Attendance finalized.';
       });
-      area.append(form);
     }
     area.append(close);
     revealEditor(area);
   }
   return load;
+}
+
+function liveRegister(area,register,url,complete) {
+  const rows=element('div'), feedback=element('p');
+  rows.className='live-register';
+  feedback.setAttribute('role','status');
+  let pending=0, finalizing=false;
+  const finish=academicAction('Finalize register',async()=>{
+    finalizing=true;
+    try {
+      await mutate(url,{revision:register.revision,
+        marks:Object.fromEntries(register.students.map(student=>[student.student_id,student.mark]))});
+      await complete();
+    } finally {
+      finalizing=false;
+    }
+  });
+  function updateFinish() {
+    finish.disabled=pending>0 || finalizing || register.students.some(student=>!student.mark);
+  }
+  for (const student of register.students) {
+    const row=element('div'), studentMark=element('span'), controls=element('div');
+    controls.className='academic-toolbar';
+    row.append(element('strong',student.student),studentMark,controls);
+    const buttons=academicMarkChoices.map(choice=>{
+      const button=element('button',choice.label);
+      button.type='button';
+      button.setAttribute('aria-label',choice.label+' · '+student.student);
+      button.addEventListener('click',async()=>{
+        if (finalizing || student.mark===choice.value) return;
+        pending++;
+        updateFinish();
+        buttons.forEach(item=>{item.disabled=true;});
+        feedback.textContent='';
+        try {
+          await mutate(url.replace(/\/register$/,'/marks/')+student.student_id,
+            {mark:choice.value,revision:student.revision ?? null});
+          student.mark=choice.value;
+          student.revision=student.revision==null?0:student.revision+1;
+          register.revision++;
+          draw();
+        } catch(error) {
+          feedback.textContent=error.message;
+        } finally {
+          pending--;
+          buttons.forEach(item=>{item.disabled=false;});
+          updateFinish();
+        }
+      });
+      return button;
+    });
+    function draw() {
+      studentMark.textContent=academicMarkChoices.find(choice=>choice.value===student.mark)?.label || 'Awaiting mark';
+      buttons.forEach((button,index)=>button.setAttribute('aria-pressed',String(academicMarkChoices[index].value===student.mark)));
+    }
+    draw();
+    controls.append(...buttons);
+    rows.append(row);
+  }
+  area.append(element('p','Each mark appears in the student portal as soon as it is saved. Finalize once everyone is marked.'),
+    rows,feedback,finish);
+  updateFinish();
+}
+
+function weeklySlotsPanel(content,api) {
+  const weekdays=['Monday','Tuesday','Wednesday','Thursday','Friday'];
+  const formArea=element('div'), table=element('div');
+  content.append(academicAction('Add recurring slot',()=>edit()),formArea,table);
+  async function load() {
+    const slots=await request(api+'/weekly-slots');
+    formArea.replaceChildren();
+    renderTable(table,slots.map(slot=>({...slot,day:weekdays[slot.weekday-1]})),row=>
+      edit(row).catch(error=>{status.textContent=error.message;}),{
+      fields:['department','semester_number','cohort','day','start_time','end_time','course','instructor','room','active'],
+      emptyMessage:'No recurring timetable slots yet.'
+    });
+  }
+  async function edit(row={}) {
+    const choices=await request(api+'/teaching-choices');
+    const form=academicEditor(formArea,row.id?'Edit recurring slot':'Add recurring slot',
+      ['assignment','weekday','start_time','end_time','room','active'],row,async values=>{
+        const [offeringCode,instructorId]=values.assignment.split('/');
+        await mutate(api+'/weekly-slots/'+id,{
+          offeringCode,instructorId,weekday:Number(values.weekday),startTime:values.start_time,
+          endTime:values.end_time,room:values.room,active:values.active,revision:row.revision ?? null
+        });
+        await load();
+      });
+    const id=row.id || crypto.randomUUID();
+    replaceWithSelect(form,'assignment',choices.filter(item=>item.semester_number).map(item=>academicOption(
+      item.offering_code+'/'+item.instructor_id,
+      item.course+' · Semester '+item.semester_number+' · '+item.cohort_code+' · '+item.instructor)),
+    row.offering_code?row.offering_code+'/'+row.instructor_id:'');
+    replaceWithSelect(form,'weekday',weekdays.map((day,index)=>academicOption(String(index+1),day)),String(row.weekday || 1));
+    for (const key of ['start_time','end_time']) {
+      form.elements[key].type='time';
+      form.elements[key].value=(row[key] || '').slice(0,5);
+    }
+    revealEditor(formArea);
+  }
+  return load;
+}
+
+function attendanceArchivePanel(content,api) {
+  return async function load() {
+    const terms=await request(api+'/attendance-terms');
+    const rows=terms.map(term=>({...term,attendance_status:term.attendance_closed_at?'Archived':term.ended?'Ready to review':'In progress'}));
+    renderTable(content,rows,async term=>{
+      if (!window.confirm('Archive attendance for '+term.name+'?')) return;
+      try {
+        await mutate(api+'/attendance-terms/'+encodeURIComponent(term.code)+'/archive',{},'POST');
+        await load();
+      } catch(error) { status.textContent=error.message; }
+    },{
+      fields:['name','semester_number','ends_on','attendance_status'],
+      actionLabel:term=>term.ended && !term.attendance_closed_at?'Archive term':null
+    });
+  };
 }
 
 function attendancePanel(content, api) {

@@ -2,6 +2,19 @@
 
 ## Student workspace
 
+V11 adds recurring teaching slots, live subject attendance, archives, festival dates, and exam assessments.
+
+- Set a semester number in **College setup**, then create the faculty assignment and add a slot in the administrator’s **Weekly timetable**. Slots generate upcoming Monday–Friday class sessions for the chosen offering. Generation skips the festival dates in PostgreSQL and checks room, instructor and cohort conflicts.
+- Faculty open an assigned class register in **Timetable** and mark each student Present or Absent. The student’s **Attendance** page checks for updates every five seconds while open. It displays present marks out of conducted classes and out of all scheduled classes for the selected subject. The attendance target uses the conducted-class denominator. Finalize the register to accept discrepancy reports.
+- Open **Attendance archive** after a term ends. Finalize partial registers and resolve any open discrepancies before archiving. The archive preserves the marks and remains visible to students in the semester picker.
+- Choose Midterm 1, Midterm 2, Re-midterm, End-sem examination or End-sem practicals when creating an exam. Publish a student’s missed midterm as Absent. A re-midterm links to that original published exam and limits its register to students marked absent for that subject.
+
+The initial festival data covers the festivals declared as statewide public holidays in Maharashtra for 2026. Vacation days and general closure notices do not receive festival coloring. [Maharashtra public holiday gazette](https://maharashtra.gov.in/site/Upload/pdf/Public-Holiday-2026.pdf)
+
+The weekly timetable organizes teaching by department, semester and cohort. The fictional demo uses three lecture slots and one practical block per weekday. [COEP semester timetable reference](https://www.coeptech.ac.in/academics/schools/school-of-engineering-and-technology/manufacturing-engineering-and-industrial-management/time-table/)
+
+For the existing five-student local demo only, `backend/demo/teaching-demo.sql` adds sample timetables and assessment history. Run the file in one PostgreSQL transaction after V11. It requires the five existing demo profiles and refuses to proceed if they are missing.
+
 Flyway V10 adds optional semester numbers, course formats, enrollment numbers, dates of birth, class advisers and dated portal notices. Maintain the official profile fields and course formats in **College setup**. A class adviser must be an enabled faculty account. The adviser’s email appears to their assigned student when the faculty account has an email address. Existing records can leave the new fields empty.
 
 Students edit **About me** and their own profile photo in **My profile**. JPEG and PNG uploads are limited to 2 MB and converted to JPEG before storage. The photo and profile endpoints require a student session and resolve the account from that session.
@@ -92,7 +105,7 @@ Sessions expire after 30 idle minutes. Password changes require a fresh sign-in.
 
 Fetch a fresh CSRF token after sign-in and send it with every authenticated mutation, login and logout. Account roles are `ADMIN`, `FACULTY` and `STUDENT`. Temporary-password accounts can inspect their own identity, change their password and log out. Swagger UI and OpenAPI now require an administrator session.
 
-Run `mvn test` with JDK 21. The HTTP/PostgreSQL integration test runs when `R2_TEST_DATABASE_URL` and `R2_TEST_DATABASE_PASSWORD` point to a fresh, disposable PostgreSQL database owned by `postgres`. It migrates through V3 and V7, seeds a portal notice, applies V9, then starts the application to apply V10. It checks identity, notice behavior, concurrent timetable writes, exam publication and student calendar scope. Use a new disposable database on each run.
+Run `mvn test` with JDK 21. The HTTP/PostgreSQL integration test runs when `R2_TEST_DATABASE_URL` and `R2_TEST_DATABASE_PASSWORD` point to a fresh, disposable PostgreSQL database owned by `postgres`. It migrates through V3 and V7, seeds a portal notice, applies V10, then starts the application to apply V11. It checks identity, notice behavior, concurrent and recurring timetable writes, exam publication and student calendar scope. Use a new disposable database on each run.
 
 The Spring Boot application serves the public website and its API from the same origin. PostgreSQL stores the public profile, announcements, and admission enquiries. Redis caches college overview metrics for two minutes. Flyway creates and seeds the database schema on first startup.
 

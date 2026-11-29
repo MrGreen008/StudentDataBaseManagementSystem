@@ -6,9 +6,11 @@ Open `dist/index.html` in a browser. Bootstrap and optional web fonts load from 
 
 ## Design notes
 
-Run `node --test frontend/tests/portal-response.test.cjs` to check portal response handling, including successful registration responses with empty bodies. The portal accepts an empty HTTP 201 response without displaying a JSON parsing error.
+Run `node --test frontend/tests` to check portal response handling and student help topic matching.
 
-The authenticated portal runs through Spring Boot. The student workspace adds month calendars, an editable profile, semester subjects and results, a weekly timetable, and topic filters for academic bulletins. The theme selector remembers the campus photography, plain white or dark setting in that browser. Portal notice templates open as unpublished drafts.
+The authenticated portal runs through Spring Boot. Overview shows festival holidays, exams, and dated academic notices. Attendance has its own subject calendar and live semester totals. Timetable, exams, and results can be browsed by semester. Campus, Light and Dark retain the welcome photography. Portal notice templates open as unpublished drafts.
+
+**Student help** is available after student sign-in. Students can type a question or choose a suggested topic. The chat matches questions to built-in portal guidance and the office directory maintained by administrators. Questions stay in memory in the current portal tab and are cleared on sign-out or a page reload.
 
 - Includes generated, optimized campus and department images under `dist/images`.
 - Bootstrap 5.3.9 CSS and JavaScript are loaded from the official jsDelivr CDN; an internet connection is needed for Bootstrap and the optional web fonts.
