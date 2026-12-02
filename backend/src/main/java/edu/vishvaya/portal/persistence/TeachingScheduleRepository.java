@@ -97,24 +97,36 @@ public class TeachingScheduleRepository {
 
     public List<Map<String,Object>> attendanceSummary(UUID student) {
         return jdbc.queryForList("""
+                WITH learner_sessions AS (
+                    SELECT o.code AS offering_code,o.term_code,s.id,
+                        (s.starts_at AT TIME ZONE 'Asia/Kolkata')::date AS class_on,m.mark,
+                        (s.state='SUBMITTED' OR m.session_id IS NOT NULL OR EXISTS (
+                            SELECT 1 FROM attendance_records recorded WHERE recorded.session_id=s.id)) AS conducted
+                    FROM academic_enrollment e JOIN course_offering o ON o.code=e.offering_code
+                    JOIN academic_session s ON s.offering_code=o.code AND s.state<>'CANCELLED'
+                        AND (s.starts_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN e.starts_on AND e.ends_on
+                    LEFT JOIN attendance_records m ON m.session_id=s.id AND m.student_id=e.student_id
+                    WHERE e.student_id=?
+                ), term_days AS (
+                    SELECT term_code,count(DISTINCT class_on) AS planned_days,
+                        count(DISTINCT class_on) FILTER (WHERE conducted) AS conducted_days
+                    FROM learner_sessions GROUP BY term_code
+                )
                 SELECT o.code AS offering_code,o.name AS course,t.code AS term_code,t.name AS term,t.semester_number,
                     t.starts_on::text AS term_starts,t.ends_on::text AS term_ends,
                     (t.attendance_closed_at IS NOT NULL) AS archived,
-                    count(s.id) FILTER (WHERE s.state<>'CANCELLED') AS planned,
-                    count(s.id) FILTER (WHERE s.state<>'CANCELLED' AND (s.state='SUBMITTED' OR EXISTS (
-                        SELECT 1 FROM attendance_records recorded WHERE recorded.session_id=s.id))) AS conducted,
-                    count(m.session_id) FILTER (WHERE s.state<>'CANCELLED' AND m.mark='PRESENT') AS present,
-                    count(m.session_id) FILTER (WHERE s.state<>'CANCELLED' AND m.mark='ABSENT') AS absent,
-                    max((s.starts_at AT TIME ZONE 'Asia/Kolkata')::date)
-                        FILTER (WHERE s.state<>'CANCELLED' AND m.session_id IS NOT NULL)::text AS last_attendance_on
+                    COALESCE(d.planned_days,0) AS planned_days,COALESCE(d.conducted_days,0) AS conducted_days,
+                    count(s.id) AS planned,count(s.id) FILTER (WHERE s.conducted) AS conducted,
+                    count(s.id) FILTER (WHERE s.mark='PRESENT') AS present,
+                    count(s.id) FILTER (WHERE s.mark='ABSENT') AS absent,
+                    max(s.class_on) FILTER (WHERE s.mark IS NOT NULL)::text AS last_attendance_on
                 FROM academic_enrollment e JOIN course_offering o ON o.code=e.offering_code
                 JOIN academic_term t ON t.code=o.term_code
-                LEFT JOIN academic_session s ON s.offering_code=o.code
-                    AND (s.starts_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN e.starts_on AND e.ends_on
-                LEFT JOIN attendance_records m ON m.session_id=s.id AND m.student_id=e.student_id
+                LEFT JOIN learner_sessions s ON s.offering_code=o.code
+                LEFT JOIN term_days d ON d.term_code=t.code
                 WHERE e.student_id=?
-                GROUP BY o.code,t.code ORDER BY t.starts_on DESC,o.name
-                """,student);
+                GROUP BY o.code,t.code,d.planned_days,d.conducted_days ORDER BY t.starts_on DESC,o.name
+                """,student,student);
     }
 
     public List<Map<String,Object>> holidays(java.time.LocalDate start, java.time.LocalDate end) {

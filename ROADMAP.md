@@ -25,7 +25,7 @@ This is the proposed release plan for the single-college BTech demo. We will ref
 ### Registration and notice workflow extensions
 
 - The selected Student, Faculty or Administration portal is checked by the backend during sign-in. Username or email is accepted.
-- Student and faculty demo registration uses a CAPTCHA and unique username, email and normalized name/mobile combination. Administrators provision additional administrators. All administrators have the same authority.
+- Student registration and staff access requests use a CAPTCHA and unique username, email and normalized name/mobile combination. Students receive a temporary password immediately. The portal owner approves or declines faculty and administrator access requests and is the only administrator who can provision staff accounts.
 - Registration emails a generated temporary password. Initial sign-in requires a password change. OTP recovery uses a ten-minute, single-use code with attempt and resend limits. Existing accounts can set a recovery email with current-password confirmation.
 - Administrators see all portal notices. Faculty read published student and faculty notices and submit notices for assigned student cohorts. Each faculty submission requires administrator approval. Students read only their applicable published notices.
 - Optional PDFs are stored with portal notices and downloaded with backend access checks. A faculty edit or attachment change requires renewed approval.

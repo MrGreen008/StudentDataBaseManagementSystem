@@ -10,6 +10,7 @@
   <script src="/portal-services.js" defer></script>
   <script src="/portal-student.js" defer></script>
   <script src="/portal-help.js" defer></script>
+  <script src="/portal-staff.js" defer></script>
   <script src="/portal.js" defer></script>
 </head>
 <body>
@@ -48,11 +49,14 @@
     <div class="login-actions"><button id="open-register" type="button">New here? Register</button>
       <button id="open-recovery" type="button">Forgot password?</button></div>
     <section id="self-service" hidden></section>
-    <p id="demo-registration-note" class="login-help">Demo access — students and faculty can register to explore the portal. Faculty publications require administrator approval.</p>
+    <p id="demo-registration-note" class="login-help">Students can register for demo access. Staff access requests require approval.</p>
     <p class="login-help">Use the account provided by your college administrator. For password resets, contact your administrator.</p>
     </div></section>
     <section id="account" hidden>
-      <h2 id="welcome"></h2><p id="role"></p>
+      <div class="account-intro">
+        <p class="account-intro-label">College portal</p>
+        <h2 id="welcome"></h2><p id="role"></p>
+      </div>
       <section id="settings" hidden>
       <form id="password">
         <h3>Change password</h3>

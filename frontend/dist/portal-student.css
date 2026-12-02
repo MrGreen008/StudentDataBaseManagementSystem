@@ -43,7 +43,7 @@
   --student-text: #edf5fb;
   --student-accent: #a8d5f3;
 }
-.signed-in[data-portal-role=STUDENT] #account > :is(#welcome,#role),
+.signed-in[data-portal-role=STUDENT] #account > .account-intro,
 .signed-in[data-portal-role=STUDENT] main > h1 { display: none; }
 .signed-in[data-portal-role=STUDENT] main { width: min(calc(100% - 48px), 1450px); }
 .signed-in[data-portal-role=STUDENT] #dashboard {
@@ -241,6 +241,10 @@
 .student-result-group h5 { font-size: 1rem; margin-bottom: .4rem; }
 .attendance-workspace { display:grid; grid-template-columns:minmax(0,1fr) minmax(13rem,16rem); align-items:start; gap:1rem; }
 .attendance-workspace aside { padding:1rem; border:1px solid var(--student-border); border-radius:.75rem; background:var(--student-surface); }
+.student-teaching-days:not(:empty) { padding:1rem; border:1px solid var(--student-border); border-radius:.75rem; background:var(--student-surface); }
+.student-teaching-days dl { display:grid; grid-template-rows:auto auto; grid-auto-flow:column; gap:.25rem .75rem; margin:.6rem 0 0; }
+.student-teaching-days dt { color:var(--student-muted); font-size:.85rem; }
+.student-teaching-days dd { margin:0; font-size:1.25rem; font-weight:700; }
 .attendance-subjects button[aria-pressed=true],.live-register button[aria-pressed=true] { outline:2px solid #68a9ce; outline-offset:2px; }
 .attendance-ring-card { display:flex; align-items:center; gap:.7rem; margin:1rem 0; }
 .attendance-ring-card span { display:block; color:var(--student-muted); }
@@ -251,6 +255,25 @@
 .live-register { display:grid; gap:.45rem; margin:1rem 0; }
 .live-register > div { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:.6rem; padding:.55rem 0; }
 .live-register .academic-toolbar { margin:0; }
+.portal-pagination,.portal-subnav { display:flex; flex-wrap:wrap; align-items:center; gap:.55rem; }
+.portal-pagination { margin-top:.85rem; }
+.portal-subnav { margin:0 0 1.15rem; }
+.portal-subnav button { padding:.55rem .8rem; }
+.portal-pagination button { min-width:2.25rem; padding:.45rem .55rem; }
+.portal-pagination button[aria-current=page],.portal-subnav button[aria-pressed=true] { box-shadow:inset 0 -3px #b88d47; background:#153f59; }
+.portal-pagination[hidden] { display:none; }
+.directory-filters { align-items:end; }
+#dashboard .directory-filters select { display:block; margin:0; }
+[data-theme=campus] .signed-in[data-portal-role=ADMIN] {
+  background:linear-gradient(#0e253964,#1c3b516f),url('/images/administration.jpg') center / cover fixed;
+  min-height:100vh;
+}
+[data-theme=campus] .signed-in[data-portal-role=FACULTY] {
+  background:linear-gradient(#0e253964,#1c3b516f),url('/images/student-project-lab.jpg') center / cover fixed;
+  min-height:100vh;
+}
+[data-theme=light] .signed-in[data-portal-role=ADMIN],
+[data-theme=light] .signed-in[data-portal-role=FACULTY] { background:#fff; min-height:100vh; }
 @keyframes student-section-in { from { opacity: .5; transform: translateY(3px); } to { opacity: 1; transform: translateY(0); } }
 @media (max-width: 1120px) {
   .attendance-workspace { grid-template-columns:minmax(0,1fr); }

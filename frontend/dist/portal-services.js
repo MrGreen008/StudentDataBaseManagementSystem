@@ -11,7 +11,19 @@ const serviceStates = {
   SUBMITTED: 'Submitted', IN_REVIEW: 'In review', APPROVED: 'Approved', REJECTED: 'Rejected', COMPLETED: 'Completed'
 };
 const generalServices = ['BONA_FIDE', 'SCHOLARSHIP', 'ACCOUNT_SUPPORT'];
-const examFields = ['title', 'course', 'kind_label', 'start_time', 'end_time', 'room', 'exam_status'];
+const examFields = ['subject','exam_day','start_time','end_time','location','exam_status'];
+
+function examScheduleRow(row) {
+  const day=campusDateOf(row.starts_at), examType=row.kind==='REGULAR'?row.assessment:'BACKLOG';
+  const label=examType==='BACKLOG'?'Backlog':examType==='OTHER'
+    ? row.title.replace(row.course+' · ','') : examAssessments[examType];
+  const prefix=row.department+' · ';
+  return {...row,
+    subject:row.course.startsWith(prefix)?row.course.slice(prefix.length):row.course,
+    location:row.room,exam_day:academicDayLabel(day),start_time:studentTimeLabel.format(new Date(row.starts_at)),
+    end_time:day===campusDateOf(row.ends_at)?studentTimeLabel.format(new Date(row.ends_at)):campusLabel(row.ends_at),
+    exam_type:examType,label,exam_status:examStates[row.state]};
+}
 
 function studentServicePanels(dashboard, account) {
   academicSection(dashboard, 'Exam schedules', content => account.role==='STUDENT'
@@ -26,22 +38,33 @@ function studentServicePanels(dashboard, account) {
   }
 }
 
-function examsPanel(content, role) {
+function examsPanel(content, role, {readOnly=false,selection={}}={}) {
   const admin = role === 'ADMIN';
   const api = '/api/' + role.toLowerCase() + '/exams';
   const area = element('div'), table = element('div');
-  if (admin) content.append(academicAction('Create exam', () => edit()));
-  content.append(element('p', 'Exam times are shown in IST.'), area, table);
+  const filters=element('div');
+  if (admin && !readOnly) content.append(academicAction('Create exam', () => edit()));
+  content.append(element('p', 'Exam times are shown in IST.'), filters, area, table);
   async function load() {
     const exams = await request(api);
     area.replaceChildren();
-    const rows = exams.map(row => ({...row, start_time: campusLabel(row.starts_at), end_time: campusLabel(row.ends_at),
-      kind_label: row.kind === 'REGULAR' ? examAssessments[row.assessment] : 'Backlog', exam_status: examStates[row.state]}));
-    renderTable(table, rows, role === 'FACULTY' ? null : choose, {
-      fields: admin ? [...examFields, 'cohort_code', 'max_score', 'pass_score'] : examFields,
+    const rows = exams.map(examScheduleRow);
+    const group=row=>[row.department,row.semester_number?'Semester '+row.semester_number:null,
+      row.label,row.cohort_code].filter(Boolean).join(' · ');
+    const types=[...Object.keys(examAssessments),'BACKLOG'];
+    const draw=visible=>renderTable(table, [...visible].sort((a,b)=>(a.department||'').localeCompare(b.department||'')
+        || (a.semester_number||0)-(b.semester_number||0) || types.indexOf(a.exam_type)-types.indexOf(b.exam_type)
+        || group(a).localeCompare(group(b))
+        || Date.parse(a.starts_at)-Date.parse(b.starts_at)), admin && !readOnly ? choose : null, {
+      fields: admin ? [...examFields,'max_score','pass_score'] : examFields,
       actionLabel: 'Manage',
-      emptyMessage: 'No exams to show.'
+      emptyMessage: 'No exam schedules match these filters.',groupBy:group,adjustable:readOnly
     });
+    if(admin) directoryFilters(filters,rows,[
+      {key:'department',label:'Department'},{key:'semester_number',label:'Semester'},
+      {key:'exam_type',label:'Exam type',labels:{...examAssessments,BACKLOG:'Backlog'}}
+    ],selection,draw);
+    else draw(rows);
     return rows;
   }
   function choose(row) {

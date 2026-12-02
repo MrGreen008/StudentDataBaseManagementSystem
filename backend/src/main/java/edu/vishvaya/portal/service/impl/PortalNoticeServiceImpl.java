@@ -18,6 +18,7 @@ public class PortalNoticeServiceImpl implements PortalNoticeService {
         this.accounts=accounts;
     }
     @Override public List<Map<String,Object>> inbox(UUID account) { return notices.inbox(account); }
+    @Override public List<Map<String,Object>> academicBulletins(UUID account) { return notices.academicBulletins(account); }
 
     @Override public List<Map<String,Object>> managed(UUID actor) {
         var account = accounts.byId(actor).orElseThrow();

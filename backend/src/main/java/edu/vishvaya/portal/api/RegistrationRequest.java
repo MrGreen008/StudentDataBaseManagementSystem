@@ -7,7 +7,7 @@ public record RegistrationRequest(
     @NotBlank @Size(max=120) String fullName,
     @NotBlank @Pattern(regexp="[0-9]{10}") String mobileNumber,
     @NotBlank @Email @Size(max=254) String email,
-    @NotBlank @Pattern(regexp="STUDENT|FACULTY") String role,
+    @NotBlank @Pattern(regexp="STUDENT|FACULTY|ADMIN") String role,
     @NotBlank @Size(max=12) String captcha) {
     @Override public String toString() { return "RegistrationRequest[redacted]"; }
 }

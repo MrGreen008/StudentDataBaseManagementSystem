@@ -60,24 +60,33 @@ function academicPanels(dashboard, account) {
     academicSection(dashboard, 'Timetable', studentTimetablePanel);
     academicSection(dashboard, 'Attendance', studentAttendancePanel);
     academicSection(dashboard, 'Academic bulletins', studentBulletinPanel);
+    academicSection(dashboard, 'Faculty availability', content=>staffAvailabilityPanel(content,account));
     return;
   }
-  if (account.role === 'ADMIN') {
-    academicSection(dashboard, 'Enrollments', content => enrollmentPanel(content, api, true));
-    academicSection(dashboard, 'Weekly timetable', content => weeklySlotsPanel(content, api));
-    academicSection(dashboard, 'Attendance archive', content => attendanceArchivePanel(content,api));
-  }
-  academicSection(dashboard, 'Timetable', content => timetablePanel(content, api, account.role));
-  academicSection(dashboard, 'Attendance', content => attendancePanel(content, api));
-  if (account.role !== 'STUDENT') {
-    academicSection(dashboard, 'Faculty availability', content => availabilityPanel(content, api, account));
-  }
-  academicSection(dashboard, 'Academic bulletins', content => async () => {
-    const inbox = await request('/api/portal/notices');
-    const bulletins = inbox.filter(row => row.topic && row.topic !== 'GENERAL');
-    content.replaceChildren(...bulletins.map(noticeCard));
-    if (!bulletins.length) content.append(element('p', 'No academic bulletins for your account.'));
+  const admin=account.role==='ADMIN';
+  academicSection(dashboard,'Timetable',content=>{
+    if (!admin) return timetablePanel(content,api,account.role);
+    const selection={};
+    return portalSubpanels(content,{
+      'Weekly patterns':panel=>weeklySlotsPanel(panel,api,selection),
+      'Dated classes':panel=>timetablePanel(panel,api,account.role),
+      'Exams':panel=>examsPanel(panel,account.role,{readOnly:true,selection})
+    });
   });
+  academicSection(dashboard,'Attendance',content=>{
+    const current=element('div');
+    content.append(current);
+    if(admin) {
+      const archive=element('details'), records=element('div');
+      archive.append(element('summary','Past semesters'),records);
+      const load=attendanceArchivePanel(records,api);
+      archive.addEventListener('toggle',()=>{if(archive.open) load().catch(error=>{status.textContent=error.message;});});
+      content.append(archive);
+    }
+    return attendancePanel(current,api);
+  });
+  academicSection(dashboard,'Staff availability',content=>staffAvailabilityPanel(content,account));
+  academicSection(dashboard,'Academic bulletins',studentBulletinPanel);
 }
 function enrollmentPanel(content, api, admin) {
   const area = element('div'), table = element('div');
@@ -88,7 +97,8 @@ function enrollmentPanel(content, api, admin) {
     area.replaceChildren();
     renderTable(table, rows, admin ? row => edit(row).catch(error => { status.textContent = error.message; }) : null, {
       fields: [...(admin ? ['student'] : []), 'course', 'offering_code', 'term_code', 'starts_on', 'ends_on'],
-      emptyMessage: admin ? 'No enrollments yet.' : 'No courses have been assigned to your academic profile.'
+      emptyMessage: admin ? 'No enrollments yet.' : 'No courses have been assigned to your academic profile.',
+      paginate: true
     });
   }
   async function edit(row = {}) {
@@ -149,19 +159,21 @@ function timetablePanel(content, api, role) {
     if (number !== requestNumber) return;
     const states = {SCHEDULED: 'Awaiting attendance', SUBMITTED: 'Attendance submitted', CANCELLED: 'Cancelled'};
     const availability = {LEAVE: 'On leave', AVAILABLE: 'Available today', UNAVAILABLE: 'Unavailable'};
-    const display = rows.map(row => ({...row, starts: campusLabel(row.starts_at), ends: campusLabel(row.ends_at),
-      attendance: states[row.state], faculty_availability: availability[row.availability] || '—',
-      availability_updated: campusLabel(row.availability_updated_at)}));
+    const display = rows.map(row => ({...row, calendar_day:academicDayLabel(campusDateOf(row.starts_at)),
+      starts:studentTimeLabel.format(new Date(row.starts_at)),
+      ends:campusDateOf(row.starts_at)===campusDateOf(row.ends_at)
+        ? studentTimeLabel.format(new Date(row.ends_at)) : campusLabel(row.ends_at),
+      attendance: states[row.state], faculty_availability: availability[row.availability] || '—'}));
     const choose = admin || faculty ? row => {
       const open = admin && row.state !== 'SUBMITTED' ? edit : register;
       open(row).catch(error => { status.textContent = error.message; });
     } : null;
     renderTable(table, display, choose, {
       fields: ['course', 'cohort_code', 'starts', 'ends', 'room', 'instructor', 'attendance',
-        'faculty_availability', 'availability_updated'],
+        'faculty_availability'],groupBy:row=>row.calendar_day,
       actionLabel: row => admin && row.state !== 'SUBMITTED' ? 'Edit'
         : row.state === 'CANCELLED' ? null : row.state === 'SUBMITTED' ? 'View register' : 'Open register',
-      emptyMessage: 'No classes scheduled for this week.'
+      emptyMessage: 'No classes scheduled for this week.',adjustable:admin
     });
   }
   async function edit(row = {}) {
@@ -290,18 +302,20 @@ function liveRegister(area,register,url,complete) {
   updateFinish();
 }
 
-function weeklySlotsPanel(content,api) {
+function weeklySlotsPanel(content,api,selection={}) {
   const weekdays=['Monday','Tuesday','Wednesday','Thursday','Friday'];
-  const formArea=element('div'), table=element('div');
-  content.append(academicAction('Add recurring slot',()=>edit()),formArea,table);
+  const formArea=element('div'), table=element('div'), filters=element('div');
+  content.append(academicAction('Add recurring slot',()=>edit()),filters,formArea,table);
   async function load() {
     const slots=await request(api+'/weekly-slots');
     formArea.replaceChildren();
-    renderTable(table,slots.map(slot=>({...slot,day:weekdays[slot.weekday-1]})),row=>
-      edit(row).catch(error=>{status.textContent=error.message;}),{
-      fields:['department','semester_number','cohort','day','start_time','end_time','course','instructor','room','active'],
-      emptyMessage:'No recurring timetable slots yet.'
-    });
+    directoryFilters(filters,slots.map(slot=>({...slot,day:weekdays[slot.weekday-1]})),[
+      {key:'department',label:'Department'},{key:'semester_number',label:'Semester'}
+    ],selection,rows=>renderTable(table,rows,row=>edit(row).catch(error=>{status.textContent=error.message;}),{
+      fields:['day','start_time','end_time','course','instructor','room','active'],
+      groupBy:row=>[row.department,'Semester '+row.semester_number,row.cohort].join(' · '),
+      emptyMessage:'No recurring timetable slots match.',adjustable:true
+    }));
   }
   async function edit(row={}) {
     const choices=await request(api+'/teaching-choices');

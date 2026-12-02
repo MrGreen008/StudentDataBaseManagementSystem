@@ -21,9 +21,10 @@ function setPortalRole(role) {
   document.querySelectorAll('[data-role]').forEach(button =>
     button.setAttribute('aria-pressed', String(button.dataset.role === selected)));
   const register=document.querySelector('#open-register');
-  if(register) register.hidden=selected==='ADMIN';
+  if(register) register.textContent=selected==='STUDENT'?'New here? Register':'Request '+(selected==='ADMIN'?'administrator':'faculty')+' access';
   const note=document.querySelector('#demo-registration-note');
-  if(note) note.hidden=selected==='ADMIN';
+  if(note) note.textContent=selected==='STUDENT'?'Student registration sends temporary credentials by email.':
+    'Staff access requests are reviewed by the portal owner. Sign-in credentials are emailed after approval.';
   const service=document.querySelector('#self-service');
   if(service) {service.hidden=true;service.replaceChildren();}
 }
@@ -34,7 +35,8 @@ setPortalRole(new URLSearchParams(location.search).get('role'));
 function fieldLabel(value) {
   const labels = {displayName:'Display name',passwordChangeRequired:'Password change required',
     canPublish:'Publishing access',account_id:'Account',cohort_code:'Cohort',advisor_account_id:'Class adviser',
-    course_kind:'Course format',event_on:'Event date',
+    course_kind:'Course format',event_on:'Event date',exam_day:'Exam date',topic_name:'Topic',
+    max_score:'Max mark',pass_score:'Pass mark',approval_status:'Approval',
     published_at:'Published',expires_at:'Expires'};
   return labels[value] || value.replaceAll('_',' ').replace(/([a-z])([A-Z])/g,'$1 $2');
 }
@@ -46,7 +48,28 @@ function displayValue(key, value) {
   }
   return String(value);
 }
-function renderTable(container, rows, choose, {fields, actionLabel = 'Edit', emptyMessage = 'No records yet.'} = {}) {
+function tableStatus(key,value) {
+  if (!['approval_status','exam_status','outcome','state','request_status'].includes(key)) return null;
+  const label=String(value).replaceAll('_',' ').toLowerCase();
+  const tones={approved:'positive','results published':'positive',pass:'positive',completed:'positive',
+    rejected:'negative',declined:'negative',cancelled:'negative',fail:'negative',absent:'negative',
+    pending:'waiting',submitted:'waiting','in review':'waiting',scheduled:'waiting'};
+  const badge=element('span',label);
+  badge.className='table-status '+(tones[label] || 'neutral');
+  return badge;
+}
+function readTableText(label,value) {
+  const dialog=element('dialog'), close=element('button','Close');
+  dialog.className='table-detail';
+  close.type='button';
+  close.addEventListener('click',()=>dialog.close());
+  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+  dialog.append(element('h3',label),element('p',value),close);
+  document.body.append(dialog);
+  dialog.showModal();
+}
+function renderTable(container, rows, choose, {fields, actionLabel = 'Edit', emptyMessage = 'No records yet.',
+    paginate = true, adjustable = false, groupBy} = {}) {
   container.replaceChildren();
   const search = element('input');
   search.type = 'search'; search.placeholder = 'Search records…';
@@ -59,20 +82,63 @@ function renderTable(container, rows, choose, {fields, actionLabel = 'Edit', emp
     .filter(key => !['created_by','updated_by','created_at','updated_at','id','passwordChangeRequired','canPublish','action_url'].includes(key));
   const head = element('thead'), tr = element('tr');
   for (const key of columns) { const th = element('th',fieldLabel(key)); th.scope='col'; tr.append(th); }
-  if (choose) tr.append(element('th','Actions'));
+  if (choose) {const actions=element('th','Actions');actions.scope='col';tr.append(actions);}
   head.append(tr); table.append(caption, head);
   const body = element('tbody'); table.append(body); wrapper.append(table);
   const empty = element('p'); empty.className='empty-state';
+  const navigation=element('nav');
+  let pageSize=adjustable?15:10;
+  const controls=element('div');
+  controls.className='table-controls';
+  controls.append(search);
+  if (adjustable) {
+    const label=element('label','Rows per page'), slider=element('input'), value=element('output',String(pageSize));
+    slider.type='range';slider.min=10;slider.max=30;slider.step=5;slider.value=pageSize;
+    slider.setAttribute('aria-label','Rows per page');
+    slider.addEventListener('input',()=>{pageSize=Number(slider.value);value.textContent=slider.value;draw();});
+    label.append(slider,value);controls.append(label);
+  }
   function draw() {
     const query = search.value.trim().toLowerCase();
     const filtered = rows.filter(row => Object.values(row).some(value => String(value ?? '').toLowerCase().includes(query)));
-    count.textContent = filtered.length + ' of ' + rows.length + ' records';
+    if (paginate) pageRecords(navigation,filtered,drawRows,pageSize);
+    else drawRows(filtered);
+    empty.textContent = rows.length ? 'No records match your search.' : emptyMessage;
+    empty.hidden = filtered.length>0; wrapper.hidden = !filtered.length;
+  }
+  function drawRows(visible,offset=0,total=visible.length) {
     body.replaceChildren();
-    for (const row of filtered) {
+    count.textContent=total ? `${offset+1}–${offset+visible.length} of ${total} records` : '0 records';
+    let previousGroup;
+    for (const row of visible) {
+      if (groupBy) {
+        const group=groupBy(row);
+        if (group!==previousGroup) {
+          const heading=element('tr'), cell=element('th',group);
+          heading.className='table-group';
+          cell.colSpan=columns.length+Number(Boolean(choose));
+          heading.append(cell);body.append(heading);previousGroup=group;
+        }
+      }
       const line=element('tr');
-      for (const key of columns) line.append(element('td',displayValue(key,row[key])));
+      for (const key of columns) {
+        const value=displayValue(key,row[key]);
+        const cell=element('td'), badge=tableStatus(key,value);
+        if (badge) cell.append(badge);
+        else if (['summary','explanation','decision_message','review_reason','notes'].includes(key) && value!=='—' && value.length>45) {
+          const preview=element('button',value);
+          preview.type='button';preview.className='table-preview';preview.title=value;
+          preview.setAttribute('aria-label','Read full '+fieldLabel(key).toLowerCase());
+          preview.addEventListener('click',()=>readTableText(fieldLabel(key),value));
+          cell.append(preview);
+        } else {
+          const text=element('span',value);
+          text.className='table-value';text.title=value;cell.append(text);
+        }
+        line.append(cell);
+      }
       if (choose) {
-        const action=element('td');
+        const action=element('td');action.className='table-action';
         const label=typeof actionLabel === 'function' ? actionLabel(row) : actionLabel;
         if (label) {
           const edit=element('button',label);
@@ -86,11 +152,70 @@ function renderTable(container, rows, choose, {fields, actionLabel = 'Edit', emp
       }
       body.append(line);
     }
-    empty.textContent = rows.length ? 'No records match your search.' : emptyMessage;
-    empty.hidden = filtered.length > 0; wrapper.hidden = !filtered.length;
   }
   search.addEventListener('input',draw);
-  container.append(search,count,wrapper,empty); draw();
+  container.append(controls,count,wrapper,empty,navigation); draw();
+}
+function pageRecords(container,rows,draw,pageSize=10) {
+  const pages=Math.ceil(rows.length/pageSize);
+  container.className='portal-pagination';
+  container.setAttribute('aria-label','Pagination');
+  function buttonFor(label,text,index,current=false) {
+    const button=element('button',text);
+    button.type='button';
+    button.setAttribute('aria-label',label);
+    if(current) button.setAttribute('aria-current','page');
+    button.addEventListener('click',()=>show(index,true));
+    return button;
+  }
+  function show(index,focus=false) {
+    container.replaceChildren();
+    container.hidden=pages<=1;
+    if (pages>1) {
+      if (index>0) container.append(buttonFor('Previous page','‹ Previous',index-1));
+      const nearby=[...new Set([0,index-1,index,index+1,pages-1])]
+        .filter(page=>page>=0 && page<pages).sort((a,b)=>a-b);
+      let last=-1;
+      for (const page of nearby) {
+        if (page>last+1) container.append(element('span','…'));
+        container.append(buttonFor('Page '+(page+1),String(page+1),page,page===index));
+        last=page;
+      }
+      if (index+1<pages) container.append(buttonFor('Next page','Next ›',index+1));
+    }
+    draw(rows.slice(index*pageSize,(index+1)*pageSize),index*pageSize,rows.length);
+    if(focus) container.querySelector('[aria-current=page]')?.focus({preventScroll:true});
+  }
+  show(0);
+}
+function directoryFilters(container,rows,levels,selection,draw) {
+  container.className='academic-toolbar directory-filters';
+  function refresh() {
+    container.replaceChildren();
+    let visible=rows;
+    for(const {key,label,show=()=>true,labels={}} of levels) {
+      if(!show(selection)) {selection[key]='';continue;}
+      const control=element('label',label), select=element('select');
+      const any=element('option',label==='Status'?'All statuses':'All '+label.toLowerCase()+'s');
+      any.value='';select.append(any);
+      const values=[...new Set(visible.map(row=>row[key]).filter(value=>value!=null && value!==''))]
+        .map(String).sort((a,b)=>a.localeCompare(b,undefined,{numeric:true}));
+      if(!values.includes(selection[key])) selection[key]='';
+      for(const value of values) {
+        const option=element('option',labels[value] || value);
+        option.value=value;select.append(option);
+      }
+      select.value=selection[key];
+      select.setAttribute('aria-label',label);
+      select.addEventListener('change',()=>{selection[key]=select.value;refresh();container.querySelectorAll('select')
+        .forEach(choice=>{if(choice.dataset.key===key) choice.focus();});});
+      select.dataset.key=key;
+      control.append(select);container.append(control);
+      if(select.value) visible=visible.filter(row=>String(row[key])===select.value);
+    }
+    draw(visible);
+  }
+  refresh();
 }
 function replaceWithSelect(form, field, choices, selected, optional = false) {
   const original=form.elements.namedItem(field);
@@ -140,12 +265,18 @@ async function overviewPanel(container, account, existing) {
   text.append(element('p',new Date().toLocaleDateString('en-IN',{weekday:'long',day:'numeric',month:'long'})),
     element('h4','Welcome, '+account.displayName),element('p',account.role==='STUDENT'?'Your academic profile and campus updates, in one place.':
       account.role==='FACULTY'?'Your teaching assignments and updates from campus.':'Manage your college community and keep everyone informed.'));
+  if(account.role!=='STUDENT') text.append(element('p','Username · '+account.login));
   banner.append(image,text); section.append(banner);
   const inbox=await request('/api/portal/notices');
   section.append(element('h4','Latest notices'));
   if(!inbox.length) section.append(element('p','No new notices for your account.'));
-  for(const notice of inbox) section.append(noticeCard(notice));
+  else paginatedNoticeCards(section,inbox);
   if(!existing) container.append(section);
+}
+function paginatedNoticeCards(container,notices) {
+  const cards=element('div'), pages=element('nav');
+  container.append(cards,pages);
+  pageRecords(pages,notices,rows=>cards.replaceChildren(...rows.map(noticeCard)));
 }
 function noticeCard(notice) {
   const article=element('article'); article.className='inbox-notice';
@@ -198,6 +329,10 @@ async function portalNoticeTools(container, account) {
     const attachment=element('input');attachment.type='file';attachment.accept='.pdf,application/pdf';
     const attachmentLabel=element('label','Optional official document · PDF, up to 5 MB');
     attachmentLabel.append(attachment);form.insertBefore(attachmentLabel,form.querySelector('button'));
+    const actions=element('div'), cancel=element('button','Cancel');
+    actions.className='form-actions';cancel.type='button';cancel.className='secondary-action';
+    cancel.addEventListener('click',()=>{area.hidden=true;area.replaceChildren();add.focus();});
+    actions.append(form.querySelector('button'),cancel);form.append(actions);
     if(row.attachment_name) form.insertBefore(element('p','Attached: '+row.attachment_name),attachmentLabel);
     if(!admin) form.elements.published.closest('label').firstChild.textContent='Submit for administrator approval';
     replaceWithSelect(form,'audience',(admin?['STUDENT','FACULTY','ADMIN']:['STUDENT']).map(value=>({value,label:value})),row.audience || 'STUDENT');
@@ -234,25 +369,33 @@ async function portalNoticeTools(container, account) {
   async function load() {
     area.hidden=true;
     const rows=await request('/api/staff/portal-notices');
-    records(list,rows,row=>edit(row).catch(error=>{status.textContent=error.message;}));
-    if(admin) {
-      for(const row of rows.filter(item=>item.approval_status==='PENDING')) {
-        const review=element('article');review.append(element('h4','Review: '+row.title),element('p',row.summary));
-        if(row.attachment_name) {
-          const link=element('a','Download attachment');link.href='/api/portal/notices/'+row.id+'/attachment';review.append(link);
-        }
-        for(const approved of [true,false]) {
-          const button=element('button',approved?'Approve publication':'Reject submission');button.type='button';
-          button.addEventListener('click',async()=>{
-            button.disabled=true;
-            try {await mutate('/api/admin/notices/'+row.id+'/review',{revision:row.revision,approved},'POST');await load();}
-            catch(error){status.textContent=error.message;button.disabled=false;}
-          });
-          review.append(button);
-        }
-        list.append(review);
-      }
+    renderTable(list,rows,row=>{
+      if(admin && row.approval_status==='PENDING') review(row);
+      else edit(row).catch(error=>{status.textContent=error.message;});
+    },{
+      fields:['title','summary','audience','approval_status','published_at','attachment_name'],
+      actionLabel:row=>admin && row.approval_status==='PENDING'?'Review':'Edit'
+    });
+  }
+  function review(row) {
+    const controls=element('div');
+    controls.className='academic-toolbar';
+    if(row.attachment_name) {
+      const link=element('a','Download attachment');
+      link.href='/api/portal/notices/'+row.id+'/attachment';controls.append(link);
     }
+    for(const approved of [true,false]) {
+      controls.append(academicAction(approved?'Approve publication':'Reject submission',async()=>{
+        await mutate('/api/admin/notices/'+row.id+'/review',{revision:row.revision,approved},'POST');
+        await load();
+      }));
+    }
+    controls.append(academicAction('Edit',()=>edit(row)),academicAction('Cancel',()=>{
+      area.hidden=true;area.replaceChildren();
+    }));
+    area.replaceChildren(element('h4',row.title),element('p',row.summary),controls);
+    area.hidden=false;
+    revealEditor(area);
   }
   add.addEventListener('click',()=>edit().catch(error=>{status.textContent=error.message;}));
   section.append(element('p',admin?'Choose a role, cohort or individual recipient. These notices stay inside the portals.':

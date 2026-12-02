@@ -105,9 +105,12 @@ public class ExamRepository {
         String query = """
                 SELECT x.id,x.offering_code,o.name AS course,o.cohort_code,o.term_code,x.title,x.kind,x.room,
                     x.starts_at,x.ends_at,x.max_score,x.pass_score,x.state,x.released_at,x.revision,
-                    x.assessment,x.makeup_exam_for,t.name AS term,t.semester_number,t.starts_on::text AS term_starts
+                    x.assessment,x.makeup_exam_for,t.name AS term,t.semester_number,t.starts_on::text AS term_starts,
+                    d.name AS department
                 FROM college_exam x JOIN course_offering o ON o.code=x.offering_code
                 JOIN academic_term t ON t.code=o.term_code
+                JOIN college_cohort co ON co.code=o.cohort_code JOIN college_program p ON p.code=co.program_code
+                JOIN academic_department d ON d.code=p.department_code
                 """;
         String order = " ORDER BY x.starts_at DESC,x.title,x.id";
         return switch (role) {
