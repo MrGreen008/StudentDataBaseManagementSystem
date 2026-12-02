@@ -29,7 +29,7 @@ public class SecurityConfiguration {
                 .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                 .requestMatchers(HttpMethod.GET, "/", "/index.html", "/app.js", "/styles.css",
                         "/images/**", "/portal.html", "/portal.js", "/portal-workspace.js", "/portal-access.js",
-                        "/portal-academic.js", "/portal-services.js", "/portal-student.js", "/portal-student.css",
+                        "/portal-academic.js", "/portal-services.js", "/portal-student.js", "/portal-staff.js", "/portal-student.css",
                         "/portal-help.js", "/portal-help.css", "/portal.css",
                         "/api/auth/csrf", "/api/auth/captcha", "/api/public/announcements", "/api/public/overview",
                         "/api/public/departments", "/actuator/health").permitAll()
@@ -39,7 +39,7 @@ public class SecurityConfiguration {
                 .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/forgot-password",
                         "/api/auth/reset-password").permitAll()
                 .requestMatchers("/api/auth/**").authenticated()
-                .requestMatchers(HttpMethod.GET, "/api/portal/notices").authenticated()
+                .requestMatchers(HttpMethod.GET, "/api/portal/notices", "/api/portal/academic-bulletins").authenticated()
                 .requestMatchers(HttpMethod.GET, "/api/portal/notices/*/attachment").authenticated()
                 .requestMatchers("/api/staff/portal-notices/**").hasAnyRole("ADMIN","FACULTY")
                 .requestMatchers("/api/staff/announcements/**").hasRole("ADMIN")

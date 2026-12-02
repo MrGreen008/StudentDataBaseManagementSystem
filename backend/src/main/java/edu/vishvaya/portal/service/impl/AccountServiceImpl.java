@@ -4,6 +4,7 @@ import edu.vishvaya.portal.api.AccountRequests;
 import edu.vishvaya.portal.api.AccountView;
 import edu.vishvaya.portal.persistence.AccountRepository;
 import edu.vishvaya.portal.persistence.PortalAccount;
+import edu.vishvaya.portal.persistence.StaffAccessRepository;
 import edu.vishvaya.portal.service.AccountService;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -19,10 +20,12 @@ import java.util.UUID;
 public class AccountServiceImpl implements AccountService {
     private final AccountRepository accounts;
     private final PasswordEncoder passwords;
+    private final StaffAccessRepository staffAccess;
 
-    public AccountServiceImpl(AccountRepository accounts, PasswordEncoder passwords) {
+    public AccountServiceImpl(AccountRepository accounts, PasswordEncoder passwords,StaffAccessRepository staffAccess) {
         this.accounts = accounts;
         this.passwords = passwords;
+        this.staffAccess=staffAccess;
     }
 
     private String hash(String password) {
@@ -43,11 +46,15 @@ public class AccountServiceImpl implements AccountService {
             throw new IllegalStateException("A valid bootstrap login is required.");
         }
         accounts.insert(UUID.randomUUID(), login.toLowerCase(Locale.ROOT), "College administrator",
-                hash(password), "ADMIN", "SYSTEM");
+                hash(password), "ADMIN", "SYSTEM", true);
     }
 
     @Override public List<AccountView> list() {
         return accounts.list().stream().map(AccountView::from).toList();
+    }
+
+    @Override public List<java.util.Map<String,Object>> academicDirectory() {
+        return accounts.academicDirectory();
     }
 
     @Override public PortalAccount get(UUID id) {
@@ -60,7 +67,9 @@ public class AccountServiceImpl implements AccountService {
     public AccountView create(AccountRequests.Create request, UUID actor) {
         String login = request.login().trim().toLowerCase(Locale.ROOT);
         accounts.lockIdentity();
-        if (accounts.byLogin(login).isPresent()) {
+        PortalAccount administrator=administrator(actor);
+        if (!administrator.owner() && !request.role().equals("STUDENT")) throw ownerRequired();
+        if (accounts.byLogin(login).isPresent() || staffAccess.pendingIdentity(login,login,"","",null)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Login already in use.");
         }
         UUID id = UUID.randomUUID();
@@ -74,6 +83,13 @@ public class AccountServiceImpl implements AccountService {
     public void permissions(UUID id, AccountRequests.Permissions request, UUID actor) {
         accounts.lockIdentity();
         PortalAccount account = get(id);
+        PortalAccount administrator=administrator(actor);
+        if (!administrator.owner() && (!account.role().equals("STUDENT") || !request.role().equals("STUDENT"))) {
+            throw ownerRequired();
+        }
+        if (account.owner() && (!request.enabled() || !request.role().equals("ADMIN"))) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Keep the portal owner active as an administrator.");
+        }
         if (account.enabled() && account.role().equals("ADMIN")
                 && (!request.enabled() || !request.role().equals("ADMIN"))
                 && accounts.activeAdministrators() <= 1) {
@@ -87,7 +103,8 @@ public class AccountServiceImpl implements AccountService {
     @Transactional
     public void reset(UUID id, String password, UUID actor) {
         accounts.lockIdentity();
-        get(id);
+        PortalAccount administrator=administrator(actor);
+        if (!get(id).role().equals("STUDENT") && !administrator.owner()) throw ownerRequired();
         accounts.resetPassword(id, hash(password), actor.toString());
     }
 
@@ -105,5 +122,14 @@ public class AccountServiceImpl implements AccountService {
         if (!accounts.changePassword(id, version, hash(newPassword))) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Account changed. Sign in again.");
         }
+    }
+
+    private PortalAccount administrator(UUID actor) {
+        return accounts.byId(actor).filter(account->account.enabled() && account.role().equals("ADMIN"))
+                .orElseThrow(AccountServiceImpl::ownerRequired);
+    }
+
+    private static ResponseStatusException ownerRequired() {
+        return new ResponseStatusException(HttpStatus.FORBIDDEN,"This account change requires the portal owner.");
     }
 }

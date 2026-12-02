@@ -52,7 +52,8 @@ async function studentOverview(dashboard, account, section = element('section'))
   else noticesPanel.append(...notices.slice(0,3).map(noticeCard));
   if (notices.length>3) {
     const more = academicAction('Show all notices', () => {
-      more.replaceWith(...notices.slice(3).map(noticeCard));
+      noticesPanel.replaceChildren(element('h4','Latest notices'));
+      paginatedNoticeCards(noticesPanel,notices);
     });
     noticesPanel.append(more);
   }
@@ -67,7 +68,7 @@ async function studentOverview(dashboard, account, section = element('section'))
   await view.load();
 }
 
-function studentMonthEvents(data, types, offering) {
+function studentMonthEvents(data, types, offering, term) {
   const marks = new Map(data.attendance.map(mark => [mark.session_id, mark]));
   const events = new Map();
   function add(date, item) {
@@ -75,14 +76,14 @@ function studentMonthEvents(data, types, offering) {
     events.get(date).push(item);
   }
   for (const lesson of data.classes) {
-    if (!types.includes('present') || lesson.state === 'CANCELLED' || lesson.offering_code!==offering
-        || Date.parse(lesson.starts_at)>Date.now()) continue;
+    if (!types.includes('present') || lesson.state === 'CANCELLED'
+        || (term && lesson.term_code!==term) || (offering && lesson.offering_code!==offering)) continue;
     const mark = marks.get(lesson.id);
     const type = mark ? mark.mark.toLowerCase() : 'class';
     add(campusDateOf(lesson.starts_at), {type, title:lesson.course,
       mark:lesson.state==='SUBMITTED'?mark:null,
       detail:studentTimeLabel.format(new Date(lesson.starts_at))+' · '+lesson.room
-        +(mark ? '' : lesson.state === 'SUBMITTED' ? '' : Date.parse(lesson.starts_at)<Date.now() ? ' · Awaiting attendance' : '')});
+        +(mark || lesson.state==='SUBMITTED' ? '' : Date.parse(lesson.starts_at)<Date.now()?' · Awaiting attendance':' · Planned')});
   }
   for (const exam of types.includes('exam') ? data.exams : []) {
     add(campusDateOf(exam.starts_at), {type:'exam',title:exam.title,
@@ -100,7 +101,7 @@ function studentMonthEvents(data, types, offering) {
 }
 
 function studentMonthCalendar(content, {compact = false, report, openReports = () => new Set(),
-    selectedDay, period = () => ({}), offering = () => undefined, canReport = () => true} = {}) {
+    selectedDay, period = () => ({}), offering = () => undefined, term=()=>undefined, canReport = () => true} = {}) {
   let month = campusToday().slice(0, 7) + '-01';
   let selected = campusToday(), sequence = 0, events = new Map(), previousData;
   const types=compact?['holiday','exam','deadline','event']:['absent','present','class'];
@@ -151,7 +152,7 @@ function studentMonthCalendar(content, {compact = false, report, openReports = (
     }
     const data = await request('/api/student/calendar?month='+displayed);
     if (current!==sequence) return;
-    events = studentMonthEvents(data,types,offering());
+    events = studentMonthEvents(data,types,offering(),term());
     const signature=JSON.stringify([displayed,[...events],[...openReports()]]);
     if (quiet && signature===previousData) return;
     previousData=signature;
@@ -493,17 +494,19 @@ function studentAgendaCard(title, rows, emptyMessage, target) {
 
 function studentAttendancePanel(content) {
   const calendar = element('div'), adviser = element('div'), history = element('div'), area = element('div');
-  const semester = element('div'), courses = element('div'), summary = element('aside'), workspace = element('div');
+  const semester = element('div'), teachingDays=element('div'), courses = element('div');
+  const summary = element('aside'), workspace = element('div');
   courses.className='academic-toolbar attendance-subjects';
   workspace.className='attendance-workspace';
   workspace.append(calendar,summary);
-  content.append(adviser,semester,courses,workspace,area,element('h4','My discrepancy reports'),history);
+  teachingDays.className='student-teaching-days';
+  content.append(adviser,semester,teachingDays,courses,workspace,area,element('h4','My discrepancy reports'),history);
   let open = new Set();
-  let termCode, offeringCode, selected, timer;
+  let termCode, offeringCode='', selected, timer;
   const calendarView = studentMonthCalendar(calendar,{report:openReport, openReports:()=>open,
     selectedDay:()=>area.replaceChildren(),
     period:()=>({start:selected?.term_starts.slice(0,7),end:selected?.term_ends.slice(0,7)}),
-    offering:()=>offeringCode,canReport:()=>!selected?.archived});
+    offering:()=>offeringCode,term:()=>termCode,canReport:()=>!selected?.archived});
   async function load() {
     clearTimeout(timer);
     const [reports,profile,stats] = await Promise.all([
@@ -521,6 +524,7 @@ function studentAttendancePanel(content) {
     const terms=groupStudentTerms(stats);
     workspace.hidden=!terms.length;
     semester.replaceChildren();
+    teachingDays.replaceChildren();
     courses.replaceChildren();
     if (!terms.length) {
       semester.append(element('p','Attendance will appear when you are enrolled in a subject.'));
@@ -528,12 +532,13 @@ function studentAttendancePanel(content) {
     }
     studentTermPicker(semester,terms,terms.find(term=>term.code===termCode) || currentStudentTerm(terms),term=>{
       termCode=term.code;
-      courses.replaceChildren(...term.rows.map(row=>{
+      const rows=[allSubjectAttendance(term.rows),...term.rows];
+      courses.replaceChildren(...rows.map(row=>{
         const button=academicAction(row.course,()=>choose(row));
         button.dataset.offering=row.offering_code;
         return button;
       }));
-      choose(term.rows.find(row=>row.offering_code===offeringCode) || term.rows[0])
+      choose(rows.find(row=>row.offering_code===offeringCode) || rows[0])
         .catch(error=>{status.textContent=error.message;});
     });
     timer=setTimeout(poll,5000);
@@ -549,16 +554,29 @@ function studentAttendancePanel(content) {
     courses.querySelectorAll('button').forEach(button=>button.setAttribute('aria-pressed',
       String(button.dataset.offering===offeringCode)));
     showAttendanceSummary(summary,row);
+    showTeachingDays(row);
     await calendarView.load();
+  }
+  function showTeachingDays(row) {
+    const total=row.planned_days, conducted=row.conducted_days;
+    if(total==null || conducted==null) {
+      teachingDays.replaceChildren(element('p','Restart the local app to load semester teaching-day totals.'));
+      return;
+    }
+    teachingDays.replaceChildren(element('strong','Semester teaching days'),studentFacts([
+      ['Planned',String(total)],['Conducted',String(conducted)],['Remaining',String(Math.max(0,total-conducted))]
+    ]));
   }
   async function poll() {
     if (!content.isConnected || content.closest('[hidden]')) return;
     try {
       const stats=await request('/api/student/academic/attendance-summary');
-      const row=stats.find(item=>item.offering_code===offeringCode);
+      const rows=stats.filter(item=>item.term_code===termCode);
+      const row=offeringCode?rows.find(item=>item.offering_code===offeringCode):rows.length?allSubjectAttendance(rows):null;
       if (row && JSON.stringify(row)!==JSON.stringify(selected)) {
         selected=row;
         showAttendanceSummary(summary,row);
+        showTeachingDays(row);
       }
       await calendarView.load(true);
     } catch {
@@ -579,6 +597,12 @@ function studentAttendancePanel(content) {
     revealEditor(area);
   }
   return load;
+}
+function allSubjectAttendance(rows) {
+  const total={...rows[0],offering_code:'',course:'All subjects'};
+  for(const key of ['planned','conducted','present','absent']) total[key]=rows.reduce((sum,row)=>sum+row[key],0);
+  total.last_attendance_on=rows.map(row=>row.last_attendance_on).filter(Boolean).sort().at(-1);
+  return total;
 }
 function showAttendanceSummary(container,row) {
   const marks=element('p',row.present+' present · '+row.absent+' absent · '
@@ -612,7 +636,7 @@ function studentContact(address) {
 
 function studentBulletinPanel(content) {
   return async () => {
-    const bulletins = (await request('/api/portal/notices')).filter(notice=>notice.topic && notice.topic!=='GENERAL');
+    const bulletins = await request('/api/portal/academic-bulletins');
     content.replaceChildren();
     const filters=element('div'), feed=element('div'), label=element('label','Topic'), select=element('select');
     filters.className='academic-toolbar';
@@ -627,13 +651,10 @@ function studentBulletinPanel(content) {
     content.append(filters,feed);
     function draw() {
       const filtered=bulletins.filter(notice=>!select.value || notice.topic===select.value);
-      const scheduled=filtered.filter(notice=>notice.event_on && notice.event_on>=campusToday())
-        .sort((a,b)=>a.event_on.localeCompare(b.event_on));
-      const other=filtered.filter(notice=>!scheduled.includes(notice));
-      feed.replaceChildren();
-      if (!filtered.length) feed.append(element('p','No academic bulletins in this topic.'));
-      if (scheduled.length) feed.append(element('h4','Upcoming events & deadlines'),...scheduled.map(noticeCard));
-      if (other.length) feed.append(element('h4','Other academic updates'),...other.map(noticeCard));
+      renderTable(feed,filtered.map(notice=>({...notice,topic_name:noticeTopics[notice.topic]})),
+        filtered.some(notice=>notice.attachment_name)?notice=>location.assign('/api/portal/notices/'+notice.id+'/attachment'):null,
+        {fields:['title','topic_name','event_on','summary','approval_status'],emptyMessage:'No academic bulletins in this topic.',
+          actionLabel:notice=>notice.attachment_name?'Download PDF':null});
     }
     draw();
   };
@@ -681,10 +702,10 @@ function studentExamSchedulePanel(content) {
     content.append(details,schedules);
     function showExams(rows) {
       const table=schedules.appendChild(element('div'));
-      renderTable(table,rows.map(row=>({...row,assessment_name:row.kind==='BACKLOG'?'Backlog':examAssessments[row.assessment],
-        starts:campusLabel(row.starts_at),ends:studentTimeLabel.format(new Date(row.ends_at)),exam_status:examStates[row.state]})),
+      renderTable(table,rows.map(examScheduleRow).sort((a,b)=>a.label.localeCompare(b.label)
+          || Date.parse(a.starts_at)-Date.parse(b.starts_at)),
       rows.some(row=>eligible.has(row.id))?row=>submitServiceRequest(details,'BACKLOG',row.id,row.title,load):null,{
-        fields:['course','assessment_name','starts','ends','room','exam_status'],
+        fields:examFields,groupBy:row=>row.label,
         actionLabel:row=>eligible.has(row.id)?'Register for backlog':null
       });
     }

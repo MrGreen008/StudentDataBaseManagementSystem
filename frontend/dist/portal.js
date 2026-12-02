@@ -224,7 +224,11 @@ async function loadDashboard(account) {
   else await overviewPanel(dashboard, account);
   if (account.role === 'ADMIN') {
     await collegeTools(dashboard);
-    await accountTools(dashboard);
+    academicSection(dashboard,'Accounts',content=>portalSubpanels(content,{
+      'Account directory':panel=>accountTools(panel,account),
+      'Course enrollments':panel=>enrollmentPanel(panel,'/api/admin/academic',true)
+    }));
+    if(account.owner) academicSection(dashboard,'Access requests',staffAccessPanel);
   } else if (account.role === 'STUDENT') {
     academicSection(dashboard, 'My profile', studentProfilePanel);
     academicSection(dashboard, 'My academic profile', content => studentCurriculumPanel(content, false));
@@ -308,30 +312,49 @@ async function collegeTools(container) {
   }
   select.addEventListener('change', () => load().catch(error => { status.textContent = error.message; }));
   newRecord.addEventListener('click', () => editRecord().catch(error => { status.textContent = error.message; }));
-  section.append(element('p', 'Choose a record type to browse existing records or add a new one.'),
-    select, newRecord, formArea, list);
+  const toolbar=element('div');
+  toolbar.className='academic-toolbar';
+  toolbar.append(select,newRecord);
+  section.append(toolbar,formArea,list);
   container.append(section);
   section.refresh=load;
   await load();
 }
-async function accountTools(container) {
-  const section = element('section');
-  section.append(element('h3', 'Accounts'));
+function accountTools(container,actor) {
+  const filters = element('div');
   const list = element('div');
   const editArea = element('div');
+  const selection={role:'ADMIN'};
+  const roles={ADMIN:'Administrator',FACULTY:'Faculty',STUDENT:'Student'};
   async function load() {
-    records(list, await request('/api/admin/accounts'), account => {
-      const permissions = editor(['role', 'enabled'], account, async body => {
-        await mutate('/api/admin/accounts/' + account.id + '/permissions', {...body,canPublish:false});
-        await load();
-      });
-      const reset = editor(['temporaryPassword'], {}, async body => {
-        await mutate('/api/admin/accounts/' + account.id + '/reset-password', body, 'POST');
-        reset.reset();
-      });
-      editArea.replaceChildren(element('h4', account.login), permissions, reset);
-      revealEditor(editArea);
+    editArea.replaceChildren();
+    const [accounts,academic]=await Promise.all([request('/api/admin/accounts'),request('/api/admin/accounts/academic-directory')]);
+    const links=Map.groupBy(academic,row=>row.account_id);
+    const rows=accounts.flatMap(account=>(links.get(account.id) || [{}]).map(link=>({...account,...link,
+      access_level:account.owner?'Portal owner':roles[account.role],
+      semester:link.semester_number==null?'':String(link.semester_number)
+    })));
+    directoryFilters(filters,rows,[
+      {key:'role',label:'Role',labels:roles},
+      {key:'department',label:'Department',show:f=>f.role==='FACULTY'||f.role==='STUDENT'},
+      {key:'semester',label:'Semester',show:f=>Boolean(f.department)}
+    ],selection,visible=>renderTable(list,[...new Map(visible.map(row=>[row.id,row])).values()],change,{
+      fields:['displayName','login','access_level',...(selection.role==='ADMIN'?[]:['department','semester']),'enabled'],
+      actionLabel:row=>!row.owner && (actor.owner || row.role==='STUDENT')?'Manage':null,paginate:true
+    }));
+  }
+  function change(account) {
+    const permissions = editor(['role','enabled'], account, async body => {
+      await mutate('/api/admin/accounts/' + account.id + '/permissions', {...body,canPublish:false});
+      await load();
     });
+    if (!actor.owner) [...permissions.elements.role.options].slice(1).forEach(option=>option.remove());
+    const reset = editor(['temporaryPassword'], {}, async body => {
+      await mutate('/api/admin/accounts/' + account.id + '/reset-password', body, 'POST');
+      reset.reset();
+    });
+    editArea.replaceChildren(element('h4', account.login), permissions, reset);
+    revealEditor(editArea);
   }
   const create = editor(['login', 'displayName', 'role', 'temporaryPassword'], {role: 'STUDENT'}, async body => {
     await mutate('/api/admin/accounts', body, 'POST');
@@ -339,14 +362,13 @@ async function accountTools(container) {
     create.hidden = true;
     await load();
   });
+  if (!actor.owner) [...create.elements.role.options].slice(1).forEach(option=>option.remove());
   const add = element('button', 'Create account');
   add.type = 'button';
   create.hidden = true;
   add.addEventListener('click', () => { create.hidden = !create.hidden; });
-  section.append(add, create, list, editArea);
-  container.append(section);
-  section.refresh=load;
-  await load();
+  container.append(add, create, filters, editArea, list);
+  return load;
 }
 async function noticeTools(container) {
   const section = element('section');

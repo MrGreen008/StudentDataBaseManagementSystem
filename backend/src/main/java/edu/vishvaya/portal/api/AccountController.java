@@ -18,6 +18,9 @@ public class AccountController {
     @GetMapping
     public List<AccountView> list() { return accounts.list(); }
 
+    @GetMapping("/academic-directory")
+    public List<java.util.Map<String,Object>> academicDirectory() { return accounts.academicDirectory(); }
+
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public AccountView create(@Valid @RequestBody AccountRequests.Create request,

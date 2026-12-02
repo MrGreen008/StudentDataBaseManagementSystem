@@ -16,6 +16,10 @@ public class PortalNoticeController {
     public List<Map<String,Object>> inbox(@AuthenticationPrincipal AccountPrincipal principal) {
         return notices.inbox(principal.id());
     }
+    @GetMapping("/api/portal/academic-bulletins")
+    public List<Map<String,Object>> academicBulletins(@AuthenticationPrincipal AccountPrincipal principal) {
+        return notices.academicBulletins(principal.id());
+    }
     @GetMapping("/api/staff/portal-notices")
     public List<Map<String,Object>> managed(@AuthenticationPrincipal AccountPrincipal principal) {
         return notices.managed(principal.id());

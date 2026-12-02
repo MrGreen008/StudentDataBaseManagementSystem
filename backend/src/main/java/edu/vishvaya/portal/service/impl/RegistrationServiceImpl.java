@@ -17,6 +17,7 @@ import java.util.*;
 public class RegistrationServiceImpl implements RegistrationService {
     private final AccountRepository accounts;
     private final RegistrationRepository registration;
+    private final StaffAccessRepository staffAccess;
     private final PasswordEncoder passwords;
     private final PortalMailService mail;
     private final SecureRandom random=new SecureRandom();
@@ -29,26 +30,37 @@ public class RegistrationServiceImpl implements RegistrationService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Current password is incorrect.");
         String normalized=email.trim().toLowerCase(Locale.ROOT);
         var existing=accounts.byLogin(normalized);
-        if(existing.isPresent() && !existing.get().id().equals(id))
+        if(existing.isPresent() && !existing.get().id().equals(id)
+                || staffAccess.pendingIdentity(normalized,normalized,"","",null))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"Email is already in use.");
         registration.updateEmail(id,normalized);
     }
     public RegistrationServiceImpl(AccountRepository accounts,RegistrationRepository registration,
-            PasswordEncoder passwords,PortalMailService mail) {
+            PasswordEncoder passwords,PortalMailService mail,StaffAccessRepository staffAccess) {
         this.accounts=accounts;this.registration=registration;this.passwords=passwords;this.mail=mail;
+        this.staffAccess=staffAccess;
     }
     @Override @Transactional
     public void register(RegistrationRequest request) {
-        if(!Set.of("STUDENT","FACULTY").contains(request.role()))
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Choose the Student or Faculty portal.");
+        if(!Set.of("STUDENT","FACULTY","ADMIN").contains(request.role()))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Choose a portal role.");
         mail.requireConfigured();
         accounts.lockIdentity();
         String login=request.username().toLowerCase(Locale.ROOT);
         String email=request.email().trim().toLowerCase(Locale.ROOT);
         String name=request.fullName().trim().replaceAll("\\s+"," ").toLowerCase(Locale.ROOT);
-        if (registration.duplicate(login,email,name,request.mobileNumber()))
+        if (registration.duplicate(login,email,name,request.mobileNumber())
+                || staffAccess.pendingIdentity(login,email,name,request.mobileNumber(),null))
             throw new ResponseStatusException(HttpStatus.CONFLICT,
-                "Username, email or name and mobile combination is already registered.");
+                "Username, email or contact identity is already registered or pending review.");
+        if (!request.role().equals("STUDENT")) {
+            String portal=request.role().equals("ADMIN")?"Administration":"Faculty";
+            staffAccess.insert(UUID.randomUUID(),login,request.fullName().strip(),name,email,request.mobileNumber(),request.role());
+            mail.send(email,"Vishvaya access request received",
+                    "Your request for the "+portal+" portal has been submitted. The portal owner will review it. "+
+                    "If approved, you will receive your sign-in credentials in a separate email.");
+            return;
+        }
         byte[] bytes=new byte[18];random.nextBytes(bytes);
         String temporary=Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
         UUID id=UUID.randomUUID();

@@ -20,6 +20,8 @@ Academic operations add administrator-managed course enrollments and class sched
 
 Exam schedules, published results, backlog registration, result reviews, certificate requests, and office guidance are available through the portals. See [Release 4 setup](backend/README.md#release-4-exams-and-student-services).
 
+Use the [local demo sign-in setup](backend/README.md#local-demo-logins) to create fictional student and faculty profiles and generate passwords for your local database.
+
 ## Local services
 
 - PostgreSQL and Redis run in Docker.

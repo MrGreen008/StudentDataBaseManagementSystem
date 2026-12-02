@@ -11,11 +11,19 @@ public class PortalNoticeRepository {
     public PortalNoticeRepository(JdbcTemplate jdbc) { this.jdbc = jdbc; }
 
     public List<Map<String, Object>> inbox(UUID account) {
+        return inbox(account,false);
+    }
+
+    public List<Map<String, Object>> academicBulletins(UUID account) {
+        return inbox(account,true);
+    }
+
+    private List<Map<String, Object>> inbox(UUID account,boolean academic) {
         return jdbc.queryForList("""
                 SELECT n.id, n.title, n.summary, n.published_at, n.audience, n.approval_status,
                     n.attachment_name, n.published, n.revision, n.topic, n.event_on::text
                 FROM portal_notice n JOIN portal_account a ON a.id = ?
-                WHERE a.role = 'ADMIN' OR (
+                WHERE (a.role = 'ADMIN' OR (
                   n.published AND n.approval_status='APPROVED' AND n.published_at <= CURRENT_TIMESTAMP
                   AND (n.expires_at IS NULL OR n.expires_at > CURRENT_TIMESTAMP)
                   AND (a.role='FACULTY' AND n.audience IN ('STUDENT','FACULTY') OR (
@@ -23,9 +31,9 @@ public class PortalNoticeRepository {
                   AND (n.account_id IS NULL OR n.account_id = a.id)
                   AND (n.cohort_code IS NULL OR EXISTS (
                     SELECT 1 FROM student_profile s
-                    WHERE s.account_id = a.id AND s.active AND s.cohort_code = n.cohort_code)))))
-                ORDER BY n.published_at DESC
-                """, account);
+                    WHERE s.account_id = a.id AND s.active AND s.cohort_code = n.cohort_code))))))
+                """+(academic?" AND n.topic<>'GENERAL'":"")
+                +" ORDER BY n.published_at DESC,n.id", account);
     }
 
     public List<Map<String, Object>> managed(UUID author, boolean admin) {

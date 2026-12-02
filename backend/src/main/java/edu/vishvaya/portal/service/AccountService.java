@@ -9,6 +9,7 @@ import java.util.UUID;
 public interface AccountService {
     void bootstrap(String login, String password);
     List<AccountView> list();
+    List<java.util.Map<String,Object>> academicDirectory();
     AccountView create(AccountRequests.Create request, UUID actor);
     void permissions(UUID id, AccountRequests.Permissions request, UUID actor);
     void reset(UUID id, String password, UUID actor);

@@ -22,9 +22,9 @@ function showSelfService(title) {
   selfService.append(close);
 }
 document.querySelector('#open-register').addEventListener('click',async()=>{
-  if(document.body.dataset.portalRole==='ADMIN') return;
-  showSelfService('Register for demo access');
   const role=document.body.dataset.portalRole;
+  const student=role==='STUDENT';
+  showSelfService(student?'Register for demo access':'Request staff access');
   const image=element('img');image.alt='Registration CAPTCHA. Enter the characters shown.';image.className='captcha';
   image.hidden=true;
   const refresh=element('button','Get another CAPTCHA');refresh.type='button';
@@ -60,7 +60,8 @@ document.querySelector('#open-register').addEventListener('click',async()=>{
     try {
       await mutate('/api/auth/register',{...body,role},'POST');
       selfService.replaceChildren(element('h3','Check your email'),element('p',
-        'Registration successful. Your username and temporary password have been emailed to you. Sign in above, then choose a new password.'));
+        student?'Registration successful. Your username and temporary password have been emailed to you. Sign in above, then choose a new password.':
+          'Your request was submitted. Check your email for confirmation. The portal owner will email their decision after review.'));
       form.reset();
     } finally {
       if(form.isConnected) {

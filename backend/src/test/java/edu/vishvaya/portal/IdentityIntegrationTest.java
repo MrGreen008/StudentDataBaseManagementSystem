@@ -58,7 +58,7 @@ class IdentityIntegrationTest {
         org.flywaydb.core.Flyway.configure()
                 .dataSource(System.getenv("R2_TEST_DATABASE_URL"), "postgres",
                         System.getenv("R2_TEST_DATABASE_PASSWORD"))
-                .locations("classpath:db/migration").target("10").load().migrate();
+                .locations("classpath:db/migration").target("11").load().migrate();
         properties.add("spring.datasource.url", () -> System.getenv("R2_TEST_DATABASE_URL"));
         properties.add("spring.datasource.username", () -> "postgres");
         properties.add("spring.datasource.password", () -> System.getenv("R2_TEST_DATABASE_PASSWORD"));
@@ -137,6 +137,7 @@ class IdentityIntegrationTest {
                 String.class, student.id());
         assertEquals(admin.id().toString(), actor);
         collegeAndPublication(admin.id(), student.id());
+        staffApproval();
 
         // Reset revokes an already authenticated administrator session.
         accounts.reset(admin.id(), temporary, admin.id());
@@ -159,12 +160,17 @@ class IdentityIntegrationTest {
         assertTrue(calendar.body().contains("Maha Shivaratri"));
         assertFalse(calendar.body().contains("Private administrator date"));
         assertEquals(400, call(browser, "GET", "/api/student/calendar?month=2026-02-02", "", null, null).statusCode());
+        var totals = call(browser, "GET", "/api/student/academic/attendance-summary", "", null, null);
+        assertEquals(200, totals.statusCode());
+        assertTrue(totals.body().contains("\"planned_days\":1"));
+        assertTrue(totals.body().contains("\"planned\":2"));
+        assertTrue(totals.body().contains("\"conducted_days\":0"));
         assertEquals(404, call(browser, "GET", "/api/student/workspace-profile/photo", "", null, null).statusCode());
         assertEquals(403, call(browser, "GET", "/api/admin/accounts", "", null, null).statusCode());
         accounts.permissions(student.id(), new AccountRequests.Permissions("STUDENT", false, false), admin.id());
         assertEquals(401, call(browser, "GET", "/api/auth/me", "", null, null).statusCode());
 
-        // PostgreSQL serializes competing changes that would remove all administrators.
+        // Competing changes cannot remove or bypass the owner.
         var second = accounts.create(new AccountRequests.Create("second.admin", "Synthetic administrator",
                 temporary, "ADMIN"), admin.id());
         try (var executor = Executors.newFixedThreadPool(2)) {
@@ -200,7 +206,7 @@ class IdentityIntegrationTest {
             accounts.permissions(target, new AccountRequests.Permissions("ADMIN", false, false), actor);
             return true;
         } catch (ResponseStatusException exception) {
-            assertEquals(409, exception.getStatusCode().value());
+            assertEquals(403, exception.getStatusCode().value());
             return false;
         }
     }
@@ -316,6 +322,9 @@ class IdentityIntegrationTest {
             assertEquals(List.of(204, 409), java.util.stream.Stream.of(outcomes.get(0).get(), outcomes.get(1).get())
                     .sorted().toList());
         }
+        assertEquals(204, call(browser, "PUT", academic + "/sessions/" + UUID.randomUUID(),
+                lesson.replace("T10:00:00","T16:00:00").replace("T11:00:00","T17:00:00"),
+                "application/json", csrf).statusCode());
         var timetable = call(browser, "GET", academic + "/timetable?week=2026-02-02", "", null, null);
         assertEquals(200, timetable.statusCode());
         assertTrue(timetable.body().contains("Lab A"));
@@ -385,9 +394,6 @@ class IdentityIntegrationTest {
     private void registrationAndRecovery() throws Exception {
         registration.register(new edu.vishvaya.portal.api.RegistrationRequest("demo.user","Demo visitor",
                 "9876543210","demo@example.test","STUDENT","unused"));
-        assertThrows(ResponseStatusException.class,()->registration.register(
-                new edu.vishvaya.portal.api.RegistrationRequest("bad.admin","Synthetic admin",
-                "9876543219","admin@example.test","ADMIN","unused")));
         UUID registeredId=jdbc.queryForObject("SELECT id FROM portal_account WHERE login='demo.user'",UUID.class);
         assertEquals("demo@example.test",registration.profile(registeredId).get("email"));
         assertThrows(ResponseStatusException.class,()->registration.register(
@@ -417,5 +423,30 @@ class IdentityIntegrationTest {
                 "application/x-www-form-urlencoded",token()).statusCode());
         var me=call(browser,"GET","/api/auth/me","",null,null);
         assertTrue(me.body().contains("\"passwordChangeRequired\":false"));
+    }
+
+    private void staffApproval() throws Exception {
+        registration.register(new edu.vishvaya.portal.api.RegistrationRequest("pending.faculty","Synthetic faculty",
+                "9876543218","faculty@example.test","FACULTY","unused"));
+        registration.register(new edu.vishvaya.portal.api.RegistrationRequest("pending.admin","Synthetic administrator",
+                "9876543219","admin@example.test","ADMIN","unused"));
+        assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM portal_account WHERE login LIKE 'pending.%'",Long.class));
+        org.mockito.Mockito.verify(mail).send(org.mockito.ArgumentMatchers.eq("faculty@example.test"),
+                org.mockito.ArgumentMatchers.eq("Vishvaya access request received"),org.mockito.ArgumentMatchers.anyString());
+        UUID faculty=jdbc.queryForObject("SELECT id FROM staff_access_request WHERE login='pending.faculty'",UUID.class);
+        UUID administrator=jdbc.queryForObject("SELECT id FROM staff_access_request WHERE login='pending.admin'",UUID.class);
+        assertEquals(200,call(browser,"GET","/api/admin/staff-access","",null,null).statusCode());
+        assertEquals(204,call(browser,"POST","/api/admin/staff-access/"+faculty+"/decision",
+                "{\"approved\":true}","application/json",token()).statusCode());
+        assertEquals("FACULTY",jdbc.queryForObject("SELECT role FROM portal_account WHERE login='pending.faculty'",String.class));
+        assertTrue(jdbc.queryForObject(
+                "SELECT password_change_required FROM portal_account WHERE login='pending.faculty'",Boolean.class));
+        org.mockito.Mockito.verify(mail).send(org.mockito.ArgumentMatchers.eq("faculty@example.test"),
+                org.mockito.ArgumentMatchers.eq("Vishvaya access request approved"),org.mockito.ArgumentMatchers.anyString());
+        assertEquals(204,call(browser,"POST","/api/admin/staff-access/"+administrator+"/decision",
+                "{\"approved\":false,\"message\":\"Please apply for faculty access.\"}",
+                "application/json",token()).statusCode());
+        assertEquals("DECLINED",jdbc.queryForObject("SELECT state FROM staff_access_request WHERE id=?",String.class,administrator));
+        assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM portal_account WHERE login='pending.admin'",Long.class));
     }
 }
