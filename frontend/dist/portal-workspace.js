@@ -1,6 +1,6 @@
 const rolePresentation = {
   STUDENT: {image:'gathering-hall.jpg',alt:'Generated college assembly hall filled with students',caption:'A place to learn. A community to belong to.'},
-  FACULTY: {image:'student-project-lab.jpg',alt:'Generated teaching and research laboratory',caption:'Guide ideas. Inspire the next generation.'},
+  FACULTY: {image:'faculty-office.jpg',alt:'Generated faculty office and research workspace',caption:'Guide ideas. Inspire the next generation.'},
   ADMIN: {image:'administration.jpg',alt:'Generated college administration building',caption:'Bring your campus together.'}
 };
 const noticeTopics = {GENERAL:'General notice',TIMETABLE:'Timetable',EXAM_DATES:'Exam dates',HOLIDAY:'Holiday',
@@ -69,7 +69,7 @@ function readTableText(label,value) {
   dialog.showModal();
 }
 function renderTable(container, rows, choose, {fields, actionLabel = 'Edit', emptyMessage = 'No records yet.',
-    paginate = true, adjustable = false, groupBy} = {}) {
+    paginate = true, adjustable = false, groupBy, groupBeforeColumns = false} = {}) {
   container.replaceChildren();
   const search = element('input');
   search.type = 'search'; search.placeholder = 'Search records…';
@@ -80,10 +80,14 @@ function renderTable(container, rows, choose, {fields, actionLabel = 'Edit', emp
   const table = element('table'), caption = element('caption','Records');
   const columns = fields || [...new Set(rows.flatMap(row => Object.keys(row)))]
     .filter(key => !['created_by','updated_by','created_at','updated_at','id','passwordChangeRequired','canPublish','action_url'].includes(key));
-  const head = element('thead'), tr = element('tr');
-  for (const key of columns) { const th = element('th',fieldLabel(key)); th.scope='col'; tr.append(th); }
-  if (choose) {const actions=element('th','Actions');actions.scope='col';tr.append(actions);}
-  head.append(tr); table.append(caption, head);
+  function columnHeader() {
+    const row=element('tr');
+    for (const key of columns) {const th=element('th',fieldLabel(key));th.scope='col';row.append(th);}
+    if (choose) {const actions=element('th','Actions');actions.scope='col';row.append(actions);}
+    return row;
+  }
+  table.append(caption);
+  if (!groupBeforeColumns) table.createTHead().append(columnHeader());
   const body = element('tbody'); table.append(body); wrapper.append(table);
   const empty = element('p'); empty.className='empty-state';
   const navigation=element('nav');
@@ -117,7 +121,9 @@ function renderTable(container, rows, choose, {fields, actionLabel = 'Edit', emp
           const heading=element('tr'), cell=element('th',group);
           heading.className='table-group';
           cell.colSpan=columns.length+Number(Boolean(choose));
-          heading.append(cell);body.append(heading);previousGroup=group;
+          heading.append(cell);body.append(heading);
+          if (groupBeforeColumns) body.append(columnHeader());
+          previousGroup=group;
         }
       }
       const line=element('tr');
@@ -337,7 +343,7 @@ async function portalNoticeTools(container, account) {
     if(!admin) form.elements.published.closest('label').firstChild.textContent='Submit for administrator approval';
     replaceWithSelect(form,'audience',(admin?['STUDENT','FACULTY','ADMIN']:['STUDENT']).map(value=>({value,label:value})),row.audience || 'STUDENT');
     replaceWithSelect(form,'cohort_code',[...new Map(cohorts.map(item=>[admin?item.code:item.cohort_code,
-      {value:admin?item.code:item.cohort_code,label:item.name || item.cohort_code}])).values()],row.cohort_code,admin);
+      {value:admin?item.code:item.cohort_code,label:(admin?item.name:item.cohort) || item.cohort_code}])).values()],row.cohort_code,admin);
     replaceWithSelect(form,'account_id',targets.map(item=>({value:item.id,label:item.displayName+' · '+item.login})),row.account_id,true);
     if(!admin) form.elements.account_id.closest('label').hidden=true;
     function audienceChanged() {
@@ -399,7 +405,7 @@ async function portalNoticeTools(container, account) {
   }
   add.addEventListener('click',()=>edit().catch(error=>{status.textContent=error.message;}));
   section.append(element('p',admin?'Choose a role, cohort or individual recipient. These notices stay inside the portals.':
-    'Submit notices for students in your assigned cohorts. An administrator reviews each publication.'),add,area,list);
+    'Administrators can see your submissions for review. Students in the selected cohort can see the notice after approval.'),add,area,list);
   section.refresh=load;
   container.append(section);await load();
 }

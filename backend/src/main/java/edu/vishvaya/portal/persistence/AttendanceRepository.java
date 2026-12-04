@@ -12,15 +12,31 @@ import java.util.UUID;
 
 @Repository
 public class AttendanceRepository {
+    private static final String ELIGIBLE_STUDENTS = """
+            SELECT e.student_id FROM academic_enrollment e
+            JOIN student_profile p ON p.account_id=e.student_id AND p.active
+            JOIN portal_account a ON a.id=e.student_id AND a.enabled AND a.role='STUDENT'
+            WHERE e.offering_code=s.offering_code
+              AND (s.starts_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN e.starts_on AND e.ends_on
+            """;
     private final JdbcTemplate jdbc;
 
     public AttendanceRepository(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
     }
 
+    public boolean confirm(UUID session, long revision, String actor) {
+        return jdbc.update("""
+                UPDATE academic_session SET attendance_confirmed_at=CURRENT_TIMESTAMP,
+                    attendance_confirmed_by=?,updated_by=?,revision=revision+1
+                WHERE id=? AND revision=? AND state='SCHEDULED' AND starts_at<=CURRENT_TIMESTAMP
+                    AND attendance_confirmed_at IS NULL
+                """,actor,actor,session,revision)==1;
+    }
+
     public List<Map<String, Object>> roster(UUID session) {
         return jdbc.queryForList("""
-                SELECT p.account_id AS student_id,p.name AS student,m.mark,m.revision
+                SELECT p.account_id AS student_id,p.name AS student,p.enrollment_number,m.mark,m.revision
                 FROM academic_session s JOIN academic_enrollment e ON e.offering_code=s.offering_code
                 JOIN student_profile p ON p.account_id=e.student_id
                 JOIN portal_account a ON a.id=p.account_id
@@ -28,10 +44,10 @@ public class AttendanceRepository {
                 WHERE s.id=? AND s.state='SCHEDULED' AND p.active AND a.enabled AND a.role='STUDENT'
                     AND (s.starts_at AT TIME ZONE 'Asia/Kolkata')::date BETWEEN e.starts_on AND e.ends_on
                 UNION
-                SELECT m.student_id,COALESCE(p.name,a.display_name) AS student,m.mark,m.revision
+                SELECT m.student_id,COALESCE(p.name,a.display_name) AS student,p.enrollment_number,m.mark,m.revision
                 FROM attendance_records m JOIN portal_account a ON a.id=m.student_id
                 LEFT JOIN student_profile p ON p.account_id=m.student_id WHERE m.session_id=?
-                ORDER BY student,student_id
+                ORDER BY enrollment_number NULLS LAST,student,student_id
                 """, session, session);
     }
 
@@ -74,6 +90,51 @@ public class AttendanceRepository {
                 """, session);
         return submitted.size() == marks.size() && submitted.stream().allMatch(row ->
                 row.get("submitted_mark").equals(java.util.Objects.toString(marks.get(row.get("student_id")), null)));
+    }
+
+    public boolean correctMark(UUID session,UUID student,LiveMark input,String actor) {
+        var previous=mark(session,student).orElse(null);
+        if (previous==null || !input.revision().equals(previous.get("revision"))) return false;
+        String old=(String)previous.get("mark"), next=input.mark().name();
+        if (old.equals(next)) return true;
+        if (!liveMark(session,student,input,actor)) return false;
+        jdbc.update("""
+                INSERT INTO attendance_correction(id,session_id,student_id,old_mark,new_mark,reason,created_by,updated_by)
+                VALUES (?,?,?,?,?,?,?,?)
+                """,UUID.randomUUID(),session,student,old,next,input.reason().strip(),actor,actor);
+        return true;
+    }
+
+    public List<UUID> dueRegisters(int size) {
+        return jdbc.query("""
+                SELECT s.id FROM academic_session s JOIN course_offering o ON o.code=s.offering_code
+                JOIN academic_term t ON t.code=o.term_code
+                JOIN portal_account a ON a.id=s.instructor_id AND a.enabled AND a.role='FACULTY'
+                WHERE s.state='SCHEDULED' AND s.auto_close_attendance
+                  AND s.ends_at<=CURRENT_TIMESTAMP AND s.attendance_confirmed_at<=s.ends_at
+                  AND t.attendance_closed_at IS NULL AND t.active AND
+                """+AcademicRepository.TEACHES+"""
+                  AND (EXISTS (SELECT 1 FROM attendance_mark m WHERE m.session_id=s.id) OR EXISTS (
+                """+ELIGIBLE_STUDENTS+"""
+                  ))
+                ORDER BY s.ends_at,s.id LIMIT ?
+                """,(rs,n)->rs.getObject(1,UUID.class),size);
+    }
+
+    public void closeWithAbsences(UUID session) {
+        jdbc.update("""
+                INSERT INTO attendance_mark(session_id,student_id,mark,submitted_mark,created_by,updated_by)
+                SELECT s.id, roster.student_id,'ABSENT','ABSENT','SYSTEM','SYSTEM'
+                FROM academic_session s CROSS JOIN LATERAL (
+                """+ELIGIBLE_STUDENTS+"""
+                ) roster WHERE s.id=? ON CONFLICT (session_id,student_id) DO NOTHING
+                """,session);
+        jdbc.update("""
+                UPDATE attendance_mark SET submitted_mark=mark WHERE session_id=? AND submitted_mark<>mark
+                """,session);
+        jdbc.update("""
+                UPDATE academic_session SET state='SUBMITTED',revision=revision+1,updated_by='SYSTEM' WHERE id=?
+                """,session);
     }
 
     public List<Map<String, Object>> history(UUID student) {

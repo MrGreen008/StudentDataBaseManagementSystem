@@ -262,6 +262,40 @@
 .portal-pagination button { min-width:2.25rem; padding:.45rem .55rem; }
 .portal-pagination button[aria-current=page],.portal-subnav button[aria-pressed=true] { box-shadow:inset 0 -3px #b88d47; background:#153f59; }
 .portal-pagination[hidden] { display:none; }
+.staff-punch-toolbar { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:.75rem 1.5rem; }
+.staff-punch-toolbar .academic-toolbar { margin:0; }
+.faculty-profile-card { display:flex; flex-wrap:wrap; align-items:center; gap:1.25rem; padding:1rem; border:1px solid #c9d4e0; border-radius:.75rem; }
+.faculty-portrait { display:grid; flex:0 0 7rem; width:7rem; aspect-ratio:1; overflow:hidden; place-items:center; border-radius:50%; background:#e5edf4; color:#254866; font-size:2rem; }
+.faculty-portrait img { width:100%; height:100%; object-fit:cover; }
+.faculty-profile-details { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:0 .85rem; }
+.faculty-profile-details p { white-space:pre-wrap; margin-bottom:0; }
+.faculty-attendance-layout { display:grid; grid-template-columns:minmax(240px,1fr) minmax(0,1fr); gap:1rem; align-items:start; }
+.faculty-attendance-layout .student-calendar-day { border-color:#c9d4e0; color:#173c56; background:#f4f8fc; }
+.faculty-attendance-layout .student-calendar-day[data-event] { background:var(--date-bg); color:var(--date-fg); }
+.faculty-attendance-layout .student-calendar-day[aria-pressed=true] { box-shadow:inset 0 0 0 2px #37729b; }
+.faculty-attendance-layout .student-calendar-day small { display:block; font-size:.66rem; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.faculty-register-view { width:100%; }
+.faculty-register-view .academic-toolbar { flex-wrap:wrap; }
+.faculty-register-view .academic-toolbar input[type=search] { width:min(100%,20rem); }
+.faculty-register-rows > div { display:flex; justify-content:space-between; align-items:center; gap:.75rem; min-height:3.3rem; padding:.35rem .5rem; border-bottom:1px solid #cad8e4; }
+.faculty-register-rows small { display:block; opacity:.8; }
+.attendance-toggle {
+  position:relative; flex:0 0 8.2rem; width:8.2rem; min-height:2.55rem; padding:.35rem .5rem;
+  border-radius:999px; border:1px solid #a2afbd; touch-action:pan-y; user-select:none;
+  color:#29445b; background:#fff;
+}
+.attendance-toggle:hover,.attendance-toggle:disabled { background:#fff; }
+.attendance-toggle:disabled { opacity:1; cursor:not-allowed; }
+.attendance-thumb {
+  position:absolute; left:50%; top:50%; width:1rem; height:1rem; border-radius:50%;
+  background:currentColor; transform:translate(-50%,-50%); transition:left .18s ease;
+}
+.attendance-toggle[data-mark=UNMARKED] .attendance-toggle-label { visibility:hidden; }
+.attendance-toggle[data-mark=PRESENT] { background:#216844; border-color:#216844; color:#fff; }
+.attendance-toggle[data-mark=PRESENT] .attendance-thumb { left:.9rem; }
+.attendance-toggle[data-mark=ABSENT] { background:#a52c3b; border-color:#a52c3b; color:#fff; }
+.attendance-toggle[data-mark=ABSENT] .attendance-thumb { left:calc(100% - .9rem); }
+@media (prefers-reduced-motion:reduce) { .attendance-thumb { transition:none; } }
 .directory-filters { align-items:end; }
 #dashboard .directory-filters select { display:block; margin:0; }
 [data-theme=campus] .signed-in[data-portal-role=ADMIN] {
@@ -269,7 +303,7 @@
   min-height:100vh;
 }
 [data-theme=campus] .signed-in[data-portal-role=FACULTY] {
-  background:linear-gradient(#0e253964,#1c3b516f),url('/images/student-project-lab.jpg') center / cover fixed;
+  background:linear-gradient(#0e253964,#1c3b516f),url('/images/faculty-office.jpg') center / cover fixed;
   min-height:100vh;
 }
 [data-theme=light] .signed-in[data-portal-role=ADMIN],
@@ -282,6 +316,7 @@
   .student-week { grid-template-columns: repeat(3,minmax(0,1fr)); }
 }
 @media (max-width: 720px) {
+  .faculty-attendance-layout,.faculty-profile-details { grid-template-columns:minmax(0,1fr); }
   .signed-in[data-portal-role=STUDENT] main { width: calc(100% - 24px); }
   .student-profile-grid,.student-upcoming,.student-week { grid-template-columns: minmax(0,1fr); }
   .student-calendar-day { min-height: 2.7rem; }
@@ -292,6 +327,7 @@
   header:has(#account-menu:not([hidden])) { flex-wrap: wrap; }
   .student-profile-grid dl { grid-template-columns: minmax(0,1fr) minmax(0,1.2fr); }
 }
+[data-theme=dark] .faculty-attendance-layout .student-calendar-day:not([data-event]) { background:#172839;color:#dbe8f4; }
 @media (prefers-reduced-motion: reduce) {
   .signed-in[data-portal-role=STUDENT] #dashboard > section:not([hidden]) { animation: none; }
 }

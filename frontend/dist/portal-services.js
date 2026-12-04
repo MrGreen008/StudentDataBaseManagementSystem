@@ -35,6 +35,8 @@ function studentServicePanels(dashboard, account) {
     academicSection(dashboard, 'Results', studentResultsPanel);
     academicSection(dashboard, 'Student requests', content => serviceRequestsPanel(content, false));
     academicSection(dashboard, 'Help & offices', content => serviceOfficesPanel(content, false));
+  } else {
+    academicSection(dashboard,'Exam duties',facultyExamDutyPanel);
   }
 }
 
@@ -76,6 +78,7 @@ function examsPanel(content, role, {readOnly=false,selection={}}={}) {
     controls.className = 'academic-toolbar';
     area.replaceChildren(heading, controls);
     if (['DRAFT', 'SCHEDULED'].includes(row.state)) controls.append(academicAction('Edit exam', () => edit(row)));
+    controls.append(academicAction('Invigilators',()=>examInvigilators(area,row)));
     if (row.state === 'CANCELLED' || row.state === 'DRAFT') {
       revealEditor(area);
       return;
@@ -198,6 +201,28 @@ function examsPanel(content, role, {readOnly=false,selection={}}={}) {
     if (exam) await manage(exam);
   }
   return load;
+}
+
+async function examInvigilators(area,row) {
+  const api='/api/admin/exams/'+row.id+'/invigilators';
+  const [assigned,accounts]=await Promise.all([request(api),request('/api/admin/accounts')]);
+  const list=element('div'), editorArea=element('div');
+  const reload=()=>examInvigilators(area,row);
+  area.replaceChildren(element('h4',row.title+' · Invigilators'),editorArea,list);
+  renderTable(list,assigned,entry=>{
+    mutate(api+'/'+entry.id,{active:false}).then(reload).catch(error=>{status.textContent=error.message;});
+  },{fields:['display_name'],actionLabel:'Remove assignment',emptyMessage:'No invigilators assigned.'});
+  const existing=new Set(assigned.map(item=>item.id));
+  const available=accounts.filter(a=>a.enabled && a.role==='FACULTY' && !existing.has(a.id));
+  if (available.length && ['DRAFT','SCHEDULED'].includes(row.state)) {
+    const form=academicEditor(editorArea,'Assign a faculty member',['faculty'],{},async values=>{
+      await mutate(api+'/'+values.faculty,{active:true});
+      await reload();
+    });
+    replaceWithSelect(form,'faculty',available.map(a=>academicOption(a.id,a.displayName)),'');
+    form.querySelector('button').textContent='Assign invigilator';
+  }
+  revealEditor(area);
 }
 
 function configureScore(input, maximum, required) {

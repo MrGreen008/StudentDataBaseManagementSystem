@@ -73,18 +73,10 @@ function academicPanels(dashboard, account) {
       'Exams':panel=>examsPanel(panel,account.role,{readOnly:true,selection})
     });
   });
-  academicSection(dashboard,'Attendance',content=>{
-    const current=element('div');
-    content.append(current);
-    if(admin) {
-      const archive=element('details'), records=element('div');
-      archive.append(element('summary','Past semesters'),records);
-      const load=attendanceArchivePanel(records,api);
-      archive.addEventListener('toggle',()=>{if(archive.open) load().catch(error=>{status.textContent=error.message;});});
-      content.append(archive);
-    }
-    return attendancePanel(current,api);
-  });
+  if (!admin) academicSection(dashboard,'Student Attendance',content=>portalSubpanels(content,{
+    'Class register':facultyAttendancePanel,
+    'Discrepancy reports':panel=>attendancePanel(panel,api)
+  }));
   academicSection(dashboard,'Staff availability',content=>staffAvailabilityPanel(content,account));
   academicSection(dashboard,'Academic bulletins',studentBulletinPanel);
 }
@@ -171,7 +163,7 @@ function timetablePanel(content, api, role) {
     renderTable(table, display, choose, {
       fields: ['course', 'cohort_code', 'starts', 'ends', 'room', 'instructor', 'attendance',
         'faculty_availability'],groupBy:row=>row.calendar_day,
-      actionLabel: row => admin && row.state !== 'SUBMITTED' ? 'Edit'
+      actionLabel: row => admin ? (row.state==='SUBMITTED'?null:'Edit')
         : row.state === 'CANCELLED' ? null : row.state === 'SUBMITTED' ? 'View register' : 'Open register',
       emptyMessage: 'No classes scheduled for this week.',adjustable:admin
     });
@@ -261,21 +253,22 @@ function liveRegister(area,register,url,complete) {
   for (const student of register.students) {
     const row=element('div'), studentMark=element('span'), controls=element('div');
     controls.className='academic-toolbar';
-    row.append(element('strong',student.student),studentMark,controls);
+    row.append(element('strong',[student.enrollment_number,student.student].filter(Boolean).join(' · ')),studentMark,controls);
     const buttons=academicMarkChoices.map(choice=>{
       const button=element('button',choice.label);
       button.type='button';
       button.setAttribute('aria-label',choice.label+' · '+student.student);
       button.addEventListener('click',async()=>{
-        if (finalizing || student.mark===choice.value) return;
+        const value=choice.value;
+        if (finalizing || student.mark===value) return;
         pending++;
         updateFinish();
         buttons.forEach(item=>{item.disabled=true;});
         feedback.textContent='';
         try {
           await mutate(url.replace(/\/register$/,'/marks/')+student.student_id,
-            {mark:choice.value,revision:student.revision ?? null});
-          student.mark=choice.value;
+            {mark:value,revision:student.revision ?? null});
+          student.mark=value;
           student.revision=student.revision==null?0:student.revision+1;
           register.revision++;
           draw();
@@ -312,8 +305,8 @@ function weeklySlotsPanel(content,api,selection={}) {
     directoryFilters(filters,slots.map(slot=>({...slot,day:weekdays[slot.weekday-1]})),[
       {key:'department',label:'Department'},{key:'semester_number',label:'Semester'}
     ],selection,rows=>renderTable(table,rows,row=>edit(row).catch(error=>{status.textContent=error.message;}),{
-      fields:['day','start_time','end_time','course','instructor','room','active'],
-      groupBy:row=>[row.department,'Semester '+row.semester_number,row.cohort].join(' · '),
+      fields:['day','start_time','end_time','course','cohort','instructor','room','active'],
+      groupBy:row=>[row.department,'Semester '+row.semester_number].join(' · '),groupBeforeColumns:true,
       emptyMessage:'No recurring timetable slots match.',adjustable:true
     }));
   }
@@ -362,8 +355,7 @@ function attendanceArchivePanel(content,api) {
 
 function attendancePanel(content, api) {
   const reports = element('div'), area = element('div');
-  content.append(element('p', 'Open a class in Timetable to view its register.'),
-    element('h4', 'Discrepancy reports'), reports, area);
+  content.append(element('h4', 'Discrepancy reports'), reports, area);
   async function load() {
     const cases = await request(api + '/reports');
     area.replaceChildren();

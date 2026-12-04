@@ -54,18 +54,41 @@ public class TeachingScheduleServiceImpl implements TeachingScheduleService {
     }
 
     @Override @Transactional
+    public void confirmAttendance(UUID id, long revision, AccountPrincipal principal) {
+        lock(principal);
+        if (!academic.assigned(id,principal.id())) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Class not found.");
+        var session = academic.session(id).orElseThrow();
+        if (academic.termClosed(id) || "CANCELLED".equals(session.get("state"))) {
+            throw conflict("This register is closed.");
+        }
+        if (session.get("attendance_confirmed_at") != null) return;
+        if (!attendance.confirm(id,revision,principal.id().toString())) {
+            throw conflict("Confirm after the class starts. If the register changed, reload it first.");
+        }
+    }
+
+    @Override @Transactional
     public void liveMark(UUID id, UUID student, LiveMark input, AccountPrincipal principal) {
         lock(principal);
         if (!academic.assigned(id,principal.id())) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Class not found.");
         var session=academic.session(id).orElseThrow();
-        if (academic.termClosed(id) || !"SCHEDULED".equals(session.get("state"))
+        boolean finalized="SUBMITTED".equals(session.get("state"));
+        if (academic.termClosed(id) || (!finalized && !"SCHEDULED".equals(session.get("state")))
                 || ((Timestamp) session.get("starts_at")).toInstant().isAfter(Instant.now())) {
             throw conflict("This register is closed or the class has not started.");
+        }
+        if (!finalized && session.get("attendance_confirmed_at") == null) {
+            throw conflict("Confirm that the class took place before marking attendance.");
         }
         if (attendance.roster(id).stream().noneMatch(row->student.equals(row.get("student_id")))) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Student is outside this class register.");
         }
-        if (!attendance.liveMark(id,student,input,principal.id().toString())) {
+        if (finalized && (input.reason()==null || input.reason().isBlank() || input.revision()==null)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Give a reason to correct this finalized mark.");
+        }
+        boolean saved=finalized?attendance.correctMark(id,student,input,principal.id().toString())
+                :attendance.liveMark(id,student,input,principal.id().toString());
+        if (!saved) {
             throw conflict("This mark changed. Reload the register.");
         }
     }
