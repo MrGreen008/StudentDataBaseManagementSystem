@@ -115,7 +115,7 @@ public class AcademicRepository {
         return jdbc.update("""
                 UPDATE academic_session SET offering_code=?,instructor_id=?,cohort_code=?,room=?,starts_at=?,ends_at=?,
                     state='SCHEDULED',revision=revision+1,updated_by=?
-                WHERE id=? AND revision=? AND state<>'SUBMITTED'
+                WHERE id=? AND revision=? AND state<>'SUBMITTED' AND attendance_confirmed_at IS NULL
                     AND NOT EXISTS (SELECT 1 FROM attendance_records m WHERE m.session_id=academic_session.id)
                 """, input.offeringCode(), input.instructorId(), cohort, input.room().strip(), input.startsAt(),
                 input.endsAt(), actor, id, input.revision()) == 1;
@@ -123,7 +123,8 @@ public class AcademicRepository {
 
     public boolean cancelSession(UUID id, long revision, String actor) {
         return jdbc.update("""
-                UPDATE academic_session SET state='CANCELLED',revision=revision+1,updated_by=?
+                UPDATE academic_session SET state='CANCELLED',revision=revision+1,updated_by=?,
+                    attendance_confirmed_at=NULL,attendance_confirmed_by=NULL
                 WHERE id=? AND revision=? AND state='SCHEDULED'
                     AND NOT EXISTS (SELECT 1 FROM attendance_records m WHERE m.session_id=academic_session.id)
                 """, actor, id, revision) == 1;

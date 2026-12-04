@@ -30,12 +30,12 @@ public class SecurityConfiguration {
                 .requestMatchers(HttpMethod.GET, "/", "/index.html", "/app.js", "/styles.css",
                         "/images/**", "/portal.html", "/portal.js", "/portal-workspace.js", "/portal-access.js",
                         "/portal-academic.js", "/portal-services.js", "/portal-student.js", "/portal-staff.js", "/portal-student.css",
-                        "/portal-help.js", "/portal-help.css", "/portal.css",
+                        "/portal-help.js", "/portal-help.css", "/portal.css", "/portal-faculty.js",
                         "/api/auth/csrf", "/api/auth/captcha", "/api/public/announcements", "/api/public/overview",
                         "/api/public/departments", "/actuator/health").permitAll()
                 .requestMatchers(HttpMethod.GET, "/swagger-ui.html", "/swagger-ui/**",
                         "/v3/api-docs", "/v3/api-docs/**").hasRole("ADMIN")
-                .requestMatchers(HttpMethod.POST, "/api/public/enquiries").permitAll()
+                .requestMatchers(HttpMethod.POST, "/api/public/enquiries", "/api/integrations/staff-punches").permitAll()
                 .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/forgot-password",
                         "/api/auth/reset-password").permitAll()
                 .requestMatchers("/api/auth/**").authenticated()
@@ -50,7 +50,8 @@ public class SecurityConfiguration {
                 .anyRequest().denyAll())
             .csrf(csrf -> csrf.ignoringRequestMatchers(request ->
                     request.getMethod().equals("POST")
-                            && request.getServletPath().equals("/api/public/enquiries")))
+                            && java.util.Set.of("/api/public/enquiries","/api/integrations/staff-punches")
+                                .contains(request.getServletPath())))
             .formLogin(form -> form.loginPage("/portal.html")
                     .authenticationDetailsSource(PortalLoginDetails::new)
                     .loginProcessingUrl("/api/auth/login")

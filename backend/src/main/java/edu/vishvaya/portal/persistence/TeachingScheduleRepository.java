@@ -148,7 +148,8 @@ public class TeachingScheduleRepository {
         return jdbc.queryForObject("""
                 SELECT EXISTS (SELECT 1 FROM academic_session s JOIN course_offering o ON o.code=s.offering_code
                 WHERE o.term_code=? AND (
-                    (s.state='SCHEDULED' AND EXISTS (SELECT 1 FROM attendance_mark m WHERE m.session_id=s.id))
+                    (s.state='SCHEDULED' AND (s.attendance_confirmed_at IS NOT NULL
+                        OR EXISTS (SELECT 1 FROM attendance_mark m WHERE m.session_id=s.id)))
                     OR EXISTS (SELECT 1 FROM attendance_report r WHERE r.session_id=s.id AND r.decision='OPEN')))
                 """,Boolean.class,term);
     }

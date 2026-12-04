@@ -233,16 +233,8 @@ async function loadDashboard(account) {
     academicSection(dashboard, 'My profile', studentProfilePanel);
     academicSection(dashboard, 'My academic profile', content => studentCurriculumPanel(content, false));
   } else {
-    const profile=element('section');
-    profile.append(element('h3','My profile'));
-    const details=element('div');profile.append(details);
-    records(details,[await request('/api/auth/profile')]);
-    dashboard.append(profile);
-    const rows = await request('/api/' + account.role.toLowerCase() + '/dashboard');
-    const section = element('section');
-    section.append(element('h3', 'My teaching'));
-    records(section.appendChild(element('div')), rows);
-    dashboard.append(section);
+    academicSection(dashboard,'My profile',facultyProfilePanel);
+    academicSection(dashboard,'My Teaching',facultyTeachingPanel);
   }
   if (account.role === 'ADMIN') await noticeTools(dashboard);
   if (account.role === 'ADMIN' || account.role === 'FACULTY') await portalNoticeTools(dashboard, account);
@@ -286,11 +278,20 @@ async function collegeTools(container) {
   });
   const formArea = element('div');
   const list = element('div');
+  const archive=element('details'), termArchive=element('div');
+  archive.hidden=true;
+  archive.append(element('summary','Archive completed terms'),termArchive);
+  const loadArchive=attendanceArchivePanel(termArchive,'/api/admin/academic');
+  archive.addEventListener('toggle',()=>{
+    if(archive.open) loadArchive().catch(error=>{status.textContent=error.message;});
+  });
   const newRecord = element('button', 'Add record');
   newRecord.type = 'button';
   let editRecord;
   async function load() {
     const type = select.value;
+    archive.hidden=type!=='terms';
+    if(archive.hidden) archive.open=false;
     async function edit(row = {}) {
       const heading = element('h4', row.code ? 'Edit ' + row.name : 'Add ' + type);
       const form = editor(schema[type], row, async body => {
@@ -315,7 +316,7 @@ async function collegeTools(container) {
   const toolbar=element('div');
   toolbar.className='academic-toolbar';
   toolbar.append(select,newRecord);
-  section.append(toolbar,formArea,list);
+  section.append(toolbar,formArea,list,archive);
   container.append(section);
   section.refresh=load;
   await load();

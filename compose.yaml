@@ -18,6 +18,7 @@ services:
       PORTAL_SMTP_PASSWORD: ${PORTAL_SMTP_PASSWORD:-}
       PORTAL_MAIL_FROM: ${PORTAL_MAIL_FROM:-}
       PORTAL_SMTP_TLS: ${PORTAL_SMTP_TLS:-true}
+      PORTAL_DEVICE_TOKEN: ${PORTAL_DEVICE_TOKEN:-}
       DATABASE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-vishvaya_students}
       POSTGRES_USER: ${POSTGRES_USER:-vishvaya_app}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the local .env file}

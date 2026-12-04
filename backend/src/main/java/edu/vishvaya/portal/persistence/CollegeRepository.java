@@ -55,9 +55,14 @@ public class CollegeRepository {
 
     public List<Map<String, Object>> faculty(UUID account) {
         return jdbc.queryForList("""
-                SELECT o.code, o.name, o.course_code, o.cohort_code, o.term_code
+                SELECT o.code,o.name,o.course_code,o.cohort_code,o.term_code,t.name AS term,t.semester_number,
+                       g.name AS cohort,d.name AS department,t.starts_on::text,t.ends_on::text
                 FROM faculty_profile f JOIN faculty_assignment a ON a.faculty_code = f.code
                 JOIN course_offering o ON o.code = a.offering_code
+                JOIN academic_term t ON t.code=o.term_code
+                JOIN college_cohort g ON g.code=o.cohort_code
+                JOIN college_program p ON p.code=g.program_code
+                JOIN academic_department d ON d.code=p.department_code
                 WHERE f.account_id = ? AND f.active AND a.active AND o.active ORDER BY o.code
                 """, account);
     }

@@ -85,7 +85,7 @@ public class StudentServicesImpl implements StudentServices {
             throw badRequest("Select a valid offering. Regular exams must fall within the offering's term.");
         }
         if (input.state() == ExamState.SCHEDULED && exams.overlaps(id, input)) {
-            throw conflict("The room or cohort already has an exam during that time.");
+            throw conflict("The room, cohort or an assigned invigilator already has an exam during that time.");
         }
         if (!exams.save(id,input,assessment,makeupExam,principal.id().toString())) throw stale();
     }

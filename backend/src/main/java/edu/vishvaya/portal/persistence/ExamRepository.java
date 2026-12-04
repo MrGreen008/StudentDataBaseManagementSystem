@@ -71,8 +71,10 @@ public class ExamRepository {
                     JOIN course_offering proposed ON proposed.code=?
                     WHERE x.id<>? AND x.state IN ('SCHEDULED','RELEASED')
                         AND x.starts_at<? AND x.ends_at>?
-                        AND (lower(x.room)=lower(?) OR existing.cohort_code=proposed.cohort_code))
-                """, Boolean.class, input.offeringCode(), id, input.endsAt(), input.startsAt(), input.room().strip());
+                        AND (lower(x.room)=lower(?) OR existing.cohort_code=proposed.cohort_code OR EXISTS (
+                            SELECT 1 FROM exam_duty a JOIN exam_duty b ON b.account_id=a.account_id AND b.active
+                            WHERE a.exam_id=? AND a.active AND b.exam_id=x.id)))
+                """, Boolean.class, input.offeringCode(), id, input.endsAt(), input.startsAt(), input.room().strip(),id);
     }
 
     public boolean validMakeup(UUID id, Exam input, UUID original) {

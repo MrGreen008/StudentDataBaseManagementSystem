@@ -94,6 +94,7 @@ public class AcademicServiceImpl implements AcademicService {
         return Map.of("state", session.get("state"), "revision", session.get("revision"),
                 "started", !((Timestamp) session.get("starts_at")).toInstant().isAfter(Instant.now()),
                 "archived", academic.termClosed(id),
+                "confirmed", session.get("attendance_confirmed_at") != null,
                 "students", attendance.roster(id));
     }
 
@@ -112,6 +113,9 @@ public class AcademicServiceImpl implements AcademicService {
         if (!"SCHEDULED".equals(session.get("state")) || !input.revision().equals(session.get("revision"))) throw stale();
         if (((Timestamp) session.get("starts_at")).toInstant().isAfter(Instant.now())) {
             throw conflict("Attendance opens when the class starts.");
+        }
+        if (session.get("attendance_confirmed_at") == null) {
+            throw conflict("Confirm that the class took place before marking attendance.");
         }
         var students = attendance.roster(id).stream().map(row -> (UUID) row.get("student_id")).collect(Collectors.toSet());
         if (!students.equals(input.marks().keySet())) {

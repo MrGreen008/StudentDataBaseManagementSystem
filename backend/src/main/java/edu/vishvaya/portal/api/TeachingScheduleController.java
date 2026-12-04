@@ -21,7 +21,9 @@ public class TeachingScheduleController {
                        @NotNull LocalTime endTime, @NotBlank @Size(max=80) String room,
                        boolean active, @PositiveOrZero Long revision) {}
 
-    public record LiveMark(@NotNull Mark mark, @PositiveOrZero Long revision) {}
+    public record LiveMark(@NotNull Mark mark, @PositiveOrZero Long revision, @Size(max=500) String reason) {}
+
+    public record AttendanceConfirmation(@NotNull @PositiveOrZero Long revision) {}
 
     private final TeachingScheduleService schedules;
 
@@ -44,6 +46,13 @@ public class TeachingScheduleController {
     @GetMapping("/api/student/academic/attendance-summary")
     public List<Map<String, Object>> attendance(@AuthenticationPrincipal AccountPrincipal principal) {
         return schedules.attendanceSummary(principal.id());
+    }
+
+    @PutMapping("/api/faculty/academic/sessions/{id}/attendance-confirmation")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void confirmAttendance(@PathVariable UUID id, @Valid @RequestBody AttendanceConfirmation input,
+                                  @AuthenticationPrincipal AccountPrincipal principal) {
+        schedules.confirmAttendance(id, input.revision(), principal);
     }
 
     @PutMapping("/api/faculty/academic/sessions/{id}/marks/{student}")

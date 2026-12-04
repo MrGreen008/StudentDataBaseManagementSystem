@@ -11,6 +11,7 @@ public interface TeachingScheduleService {
     List<Map<String,Object>> slots();
     void save(UUID id, Slot slot, AccountPrincipal principal);
     List<Map<String,Object>> attendanceSummary(UUID student);
+    void confirmAttendance(UUID session, long revision, AccountPrincipal principal);
     void liveMark(UUID session, UUID student, LiveMark mark, AccountPrincipal principal);
     List<Map<String,Object>> attendanceTerms();
     void archive(String term, AccountPrincipal principal);

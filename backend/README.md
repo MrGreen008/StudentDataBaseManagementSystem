@@ -7,13 +7,17 @@ V11 adds recurring teaching slots, live subject attendance, archives, festival d
 V12 adds a single portal owner, staff access requests and daily staff check-ins. Upgrades select the earliest enabled administrator as the initial owner. A fresh install makes the bootstrap account the owner. Other administrators can still manage the college and student accounts. Only the owner can provision or manage staff accounts and decide requests.
 
 - Applicants request faculty or administrator access from the corresponding sign-in page. The confirmation email acknowledges the request. The owner reviews it under **Access requests**. Approval sends a temporary password. A decline requires a message and emails it to the applicant.
-- **Accounts** includes a role, department and semester directory and a separate course enrollment view. **Timetable** combines weekly patterns and dated class sessions. Past semesters are in **Attendance**.
-- Staff can check in and out from **Staff availability**. In **Faculty availability**, students see the day's check-ins of their assigned instructors and adviser from 10 am, campus time (IST). Check-in uses the portal controls.
+- **Accounts** includes a role, department and semester directory and a separate course enrollment view. **Timetable** combines weekly patterns and dated class sessions.
+- **Staff availability** shows confirmed punches and staff history. Staff can request missing punches from the portal. An administrator reviews those requests before attendance changes. In **Faculty availability**, students see their assigned instructors and adviser from 10 am IST.
 - **Academic bulletins** and management tables let you browse all applicable records, ten at a time. The administrator can also adjust rows per page in **Timetable** and use its **Exams** tab to view exam periods.
 
+V13 adds faculty profiles, invigilation assignments, and staff punch approvals. Faculty use **My profile** for their photo, biography and work, and **My Teaching** for assigned subjects by semester and class. Administrators assign invigilators from **Exam schedules → Manage → Invigilators**, and faculty see their published assignments in **Exam duties**.
+
+V14 gives **Student Attendance** a full-width class register with pages of ten students. Tap a mark to toggle it or slide left for Present and right for Absent. A saved mark appears in the student's open Attendance view on the next five-second refresh. In V15, the assigned instructor first uses **Confirm class took place** after the scheduled start. For eligible classes confirmed before they end, the server saves Absent for unmarked students and finalizes the register shortly after class. Unconfirmed classes remain unmarked. A confirmation after the class ends opens manual marking and finalization. Faculty can correct finalized marks in their own assigned classes by providing a reason. Archived semesters remain read-only. Existing finalized registers and marks are preserved.
+
 - Set a semester number in **College setup**, then create the faculty assignment and add a slot under **Timetable → Weekly patterns**. Slots generate upcoming Monday–Friday class sessions for the chosen offering. Generation skips the festival dates in PostgreSQL and checks room, instructor and cohort conflicts.
-- Faculty open an assigned class register in **Timetable** and mark each student Present or Absent. The student’s **Attendance** page checks for updates every five seconds while open. It displays present marks out of conducted classes and out of all scheduled classes for the selected subject. The attendance target uses the conducted-class denominator. Finalize the register to accept discrepancy reports.
-- Open **Attendance → Past semesters** after a term ends. Finalize partial registers and resolve open discrepancies before archiving. The archive preserves the marks and remains visible to students in the semester picker.
+- Faculty open an assigned class register in **Student Attendance** and mark each student Present or Absent. The student’s **Attendance** page displays present marks out of conducted classes and all scheduled classes for the selected subject. The attendance target uses the conducted-class denominator. Finalize the register to accept discrepancy reports.
+- Open **College setup → Terms → Archive completed terms** after a term ends. Finalize partial registers and resolve open discrepancies before archiving. The archive preserves the marks and remains visible to students in the semester picker.
 - Choose Midterm 1, Midterm 2, Re-midterm, End-sem examination or End-sem practicals when creating an exam. Publish a student’s missed midterm as Absent. A re-midterm links to that original published exam and limits its register to students marked absent for that subject.
 
 The initial festival data covers the festivals declared as statewide public holidays in Maharashtra for 2026. Vacation days and general closure notices do not receive festival coloring. [Maharashtra public holiday gazette](https://maharashtra.gov.in/site/Upload/pdf/Public-Holiday-2026.pdf)
@@ -24,9 +28,15 @@ For the existing five-student local demo only, `backend/demo/teaching-demo.sql` 
 
 Run `backend/demo/assessment-sequence.sql` in a separate transaction to align the synthetic term's Midterm 1, Midterm 2, makeup, and final exam windows. Published coursework remains linked to its scores. The sequence uses the [COEP academic calendar](https://www.coeptech.ac.in/wp-content/uploads/2026/10/Academic-Calendar-2026-27_-final.pdf) as a reference for grouping exams into term windows.
 
+### Staff attendance device bridge
+
+Set a unique `PORTAL_DEVICE_TOKEN` of at least 32 characters in the deployment environment. A trusted vendor adapter should send one event per verified punch to `POST /api/integrations/staff-punches` over HTTPS with `Authorization: Bearer <token>`. Map device staff identifiers to portal staff account UUIDs before sending. Send the check-in before the matching check-out. Reuse the same event UUID when retrying a punch.
+
+The JSON fields are `eventId`, `staffId`, `punch` (`CHECK_IN` or `CHECK_OUT`), `occurredAt` (an ISO 8601 timestamp with an offset), and `availableUntil` (an IST time after check-in, omitted for check-out). An accepted event updates the directory at the next 15-second refresh while the page is open. The adapter determines the time from a device punch to its arrival at the portal. The endpoint accepts punch metadata only. Fingerprints and face images stay with the device system.
+
 ### Local demo logins
 
-The teaching demo creates sign-ins for the third-year and fourth-year students and two CSE faculty. Start the local app once to apply Flyway V12, then run these commands with JDK 21 and Maven from the repository root.
+The teaching demo creates sign-ins for the third-year and fourth-year students and two CSE faculty. The CSE semester-eight roster has ten students, including Kabir. Start the local app once to apply Flyway migrations, then run these commands with JDK 21 and Maven from the repository root.
 
 ```powershell
 mvn -f backend/pom.xml -DskipTests package
@@ -128,7 +138,7 @@ Sessions expire after 30 idle minutes. Password changes require a fresh sign-in.
 
 Fetch a fresh CSRF token after sign-in and send it with every authenticated mutation, login and logout. Account roles are `ADMIN`, `FACULTY` and `STUDENT`. Temporary-password accounts can inspect their own identity, change their password and log out. Swagger UI and OpenAPI now require an administrator session.
 
-Run `mvn test` with JDK 21. The HTTP/PostgreSQL integration test runs when `R2_TEST_DATABASE_URL` and `R2_TEST_DATABASE_PASSWORD` point to a fresh, disposable PostgreSQL database owned by `postgres`. It migrates through V3 and V7, seeds a portal notice, applies V11, then starts the application to apply V12. It checks identity, staff approval, notice behavior, concurrent and recurring timetable writes, exam publication and student calendar scope. Use a new disposable database on each run.
+Run `mvn test` with JDK 21. The HTTP/PostgreSQL integration test runs when `R2_TEST_DATABASE_URL` and `R2_TEST_DATABASE_PASSWORD` point to a fresh, disposable PostgreSQL database owned by `postgres`. It migrates through V3 and V7, seeds a portal notice, applies V11, then starts the application to apply V12 through V15. It checks identity, staff approval, notice behavior, concurrent and recurring timetable writes, exam publication and student calendar scope. Use a new disposable database on each run.
 
 The Spring Boot application serves the public website and its API from the same origin. PostgreSQL stores the public profile, announcements, and admission enquiries. Redis caches college overview metrics for two minutes. Flyway creates and seeds the database schema on first startup.
 
