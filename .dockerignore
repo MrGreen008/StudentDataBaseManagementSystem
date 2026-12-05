@@ -1,0 +1,10 @@
+.git
+.idea
+.run
+.env
+.env.*
+**/.env
+**/.env.*
+**/target
+**/node_modules
+**/.DS_Store
