@@ -11,6 +11,23 @@ import java.util.*;
 @Service
 public class PortalDocumentService {
     public record Document(String name,byte[] bytes) {
+        public Document {
+            bytes = bytes.clone();
+        }
+
+        @Override public byte[] bytes() {
+            return bytes.clone();
+        }
+
+        @Override public boolean equals(Object other) {
+            return other instanceof Document document
+                    && Objects.equals(name, document.name) && Arrays.equals(bytes, document.bytes);
+        }
+
+        @Override public int hashCode() {
+            return 31 * Objects.hashCode(name) + Arrays.hashCode(bytes);
+        }
+
         @Override public String toString() {return "Document[redacted]";}
     }
     private final PortalNoticeRepository notices;

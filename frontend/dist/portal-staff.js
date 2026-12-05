@@ -54,7 +54,7 @@ function staffAccessPanel(content) {
     form.append(decision,note,element('button','Send decision'));
     form.addEventListener('submit',event=>{
       event.preventDefault();
-      submit(form,async()=>{
+      void submit(form,async()=>{
         const approved=select.value==='approve';
         await mutate('/api/admin/staff-access/'+row.id+'/decision',{approved,message:message.value.trim()},'POST');
         await load();
@@ -166,18 +166,31 @@ function staffAvailabilityPanel(content,account) {
     form.before(element('p',row.requested_time+(row.reason?' · '+row.reason:'')));
     revealEditor(area);
   }
-  const recordedPanel=element('details'), historyLabel=element('summary','My check-in history');
-  const pending=element('details'), planned=element('details'), leave=element('div');
-  recordedPanel.append(historyLabel);
-  if(admin) recordedPanel.append(academicAction('My history',()=>{
+  const sections=element('div'), historyLabel=element('span','My check-in history'), leave=element('div');
+  sections.className='staff-availability-sections';
+  function detailCard(label, iconName, ...contents) {
+    const details=element('details'), summary=element('summary'), icon=element('i'), body=element('div');
+    details.className='staff-detail-card';
+    icon.className='bi bi-'+iconName;
+    icon.setAttribute('aria-hidden','true');
+    body.className='staff-detail-content';
+    summary.append(icon,label);
+    body.append(...contents);
+    details.append(summary,body);
+    return details;
+  }
+  const historyItems=[];
+  if(admin) historyItems.push(academicAction('My history',()=>{
     historyStaff='';historySignature=undefined;return load();
   }));
-  recordedPanel.append(history);
-  pending.append(element('summary',admin?'Manual punch requests':'My manual punch requests'),requests);
+  historyItems.push(history);
+  const recordedPanel=detailCard(historyLabel,'clock-history',...historyItems);
+  const pending=detailCard(element('span',admin?'Manual punch requests':'My manual punch requests'),'clipboard-check',requests);
   pending.open=admin;
-  planned.append(element('summary','Planned leave and day-of status'),leave);
+  const planned=detailCard(element('span','Planned leave and day-of status'),'calendar-week',leave);
   const loadLeave=availabilityPanel(leave,api.replace('/availability','/academic'),account);
   planned.addEventListener('toggle',()=>{if(planned.open) loadLeave().catch(error=>{status.textContent=error.message;});});
-  content.append(pending,recordedPanel,planned);
+  sections.append(pending,recordedPanel,planned);
+  content.append(sections);
   return load;
 }

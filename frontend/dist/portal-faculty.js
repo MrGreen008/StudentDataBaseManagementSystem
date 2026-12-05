@@ -45,7 +45,7 @@ function facultyProfilePanel(content) {
       label.append(file);form.append(label,element('button','Save photo'));
       form.addEventListener('submit',event=>{
         event.preventDefault();
-        submit(form,async()=>{
+        void submit(form,async()=>{
           await csrf();
           const data=new FormData();data.append('file',file.files[0]);
           await request(api+'/photo',{method:'POST',headers:{[token.headerName]:token.token},body:data});
@@ -118,7 +118,8 @@ function facultyAttendancePanel(content) {
       return;
     }
     [modes,monthControls,layout].forEach(node=>{node.hidden=false;});
-    const departments=[...new Set(assignments.map(row=>row.department))].sort();
+    const departments=[...new Set(assignments.map(row=>row.department))]
+      .sort((first,second)=>first.localeCompare(second,'en-IN'));
     const selected=assignments.find(row=>row.code===offering?.code);
     setDepartment(selected?.department || departments[0],selected?.code);
     function setDepartment(department,code) {
@@ -310,10 +311,10 @@ function facultyRegister(container,record,url,endsAt,reload,onMark) {
   const corrected=record.state==='SUBMITTED';
   const editable=record.started && !record.archived && (corrected || (record.state==='SCHEDULED' && record.confirmed));
   const help=record.archived?'This semester’s register is archived.':!record.started?'Marking opens when the class starts.'
-    :corrected?'Tap or slide a mark to correct it. A reason is required.'
+    :corrected?'Choose a new mark, enter a reason, then save the correction.'
     :record.state==='CANCELLED'?'This class was cancelled.'
     :!record.confirmed?'Confirm that this class is running or took place to start marking attendance.':
-      'Tap to toggle a mark, or slide left for Present and right for Absent. '
+      'Choose Present or Absent. You can add a note when changing a saved mark. '
       +(Date.parse(endsAt)>Date.now()?'Unmarked students are marked absent after the class ends.':'Review any unmarked students before finalizing.');
   const search=element('input'), count=element('p'), list=element('div'), pages=element('nav'), feedback=element('p');
   const toolbar=element('div');toolbar.className='academic-toolbar';
@@ -333,6 +334,7 @@ function facultyRegister(container,record,url,endsAt,reload,onMark) {
   const canFinalize=editable && !corrected;
   let saving=0, finalizing=false;
   const refreshControls=new Map();
+  const drafts=new Map();
   function updateFinish() {
     finish.disabled=Boolean(saving) || finalizing || record.students.some(row=>!row.mark);
   }
@@ -348,59 +350,127 @@ function facultyRegister(container,record,url,endsAt,reload,onMark) {
   }
   function renderStudent(student) {
     const row=element('div'), identity=element('div');
+    row.className='faculty-register-row';
+    identity.className='attendance-identity';
     identity.append(element('strong',student.student),element('small',student.enrollment_number || ''));
-    const control=element('button'), knob=element('span'), label=element('span');
-    control.type='button';control.className='attendance-toggle';knob.className='attendance-thumb';
-    knob.setAttribute('aria-hidden','true');
-    label.className='attendance-toggle-label';
-    control.append(knob,label);
+    const controls=element('div'), present=element('button','Present'), absent=element('button','Absent');
+    controls.className='attendance-segments';
+    controls.setAttribute('role','group');
+    controls.setAttribute('aria-label','Attendance for '+student.student);
+    const options=[[present,'PRESENT','✓'],[absent,'ABSENT','−']];
+    for (const [button,value,symbol] of options) {
+      const icon=element('span',symbol);
+      icon.setAttribute('aria-hidden','true');
+      button.prepend(icon);
+      button.type='button';
+      button.dataset.value=value;
+    }
+    controls.append(present,absent);
+    const draft=drafts.get(student.student_id) || {mark:null,note:''};
+    const noteArea=element('div'), note=element('input'), actions=element('div');
+    noteArea.className='attendance-note';
+    note.type='text';
+    note.maxLength=500;
+    note.value=draft.note;
+    note.placeholder=corrected?'Reason for correction':'Optional note for a change';
+    note.setAttribute('aria-label',note.placeholder+' for '+student.student);
+    const save=element('button','Save'), cancel=element('button','Cancel'), savedLabel=element('small');
+    save.type=cancel.type='button';
+    actions.className='attendance-note-actions';
+    actions.append(save,cancel);
+    noteArea.append(savedLabel,note,actions);
+    function resetDraft() {
+      draft.mark=null;
+      draft.note='';
+      note.value='';
+      drafts.delete(student.student_id);
+    }
     let startX, pointer, draggedAt=-Infinity;
     function update() {
-      const value=student.mark;
-      control.dataset.mark=value || 'UNMARKED';
-      label.textContent=value==='PRESENT'?'Present':value==='ABSENT'?'Absent':'Unmarked';
-      control.setAttribute('aria-label',student.student+' · '+label.textContent);
-      control.disabled=!editable || finalizing || Boolean(student.saving);
+      const busy=finalizing || Boolean(student.saving);
+      for (const [button,value] of options) {
+        button.setAttribute('aria-pressed',String(value===(draft.mark ?? student.mark)));
+        button.disabled=!editable || busy;
+      }
+      noteArea.hidden=!editable || (corrected ? !draft.mark : !student.mark);
+      savedLabel.hidden=!corrected;
+      savedLabel.textContent='Saved: '+(student.mark==='PRESENT'?'Present':'Absent');
+      actions.hidden=!corrected;
+      note.disabled=busy;
+      if (note.value!==draft.note) note.value=draft.note;
+      save.disabled=busy || !draft.note.trim();
+      cancel.disabled=busy;
+    }
+    note.addEventListener('input',()=>{
+      draft.note=note.value;
+      drafts.set(student.student_id,draft);
+      update();
+    });
+    function choose(value) {
+      if (!editable || finalizing || student.saving) return;
+      if (!corrected) {
+        void mark(value);
+        return;
+      }
+      if (student.mark===value) resetDraft();
+      else {
+        draft.mark=value;
+        drafts.set(student.student_id,draft);
+      }
+      update();
+      if (draft.mark) note.focus();
     }
     async function mark(value) {
       if(!editable || finalizing || student.saving || student.mark===value) return;
-      const reason=corrected?window.prompt('Reason for correcting '+student.student+'’s mark')?.trim():null;
+      const reason=draft.note.trim() || null;
       if(corrected && !reason) return;
       if(reason?.length>500) {feedback.textContent='Use 500 characters or fewer for the correction reason.';return;}
       student.saving=true;saving++;update();updateFinish();feedback.textContent='';
+      let saved=false;
       try {
         await mutate(url.replace(/\/register$/,'/marks/')+student.student_id,{mark:value,revision:student.revision ?? null,reason});
         student.mark=value;
         student.revision=student.revision==null?0:student.revision+1;
         record.revision++;
         onMark(student);
+        resetDraft();
+        saved=true;
+        if (corrected) feedback.textContent='Correction saved for '+student.student+'.';
       } catch(error) {
         feedback.textContent=error.message;
       } finally {
         student.saving=false;saving--;refreshControls.get(student.student_id)?.();updateFinish();
+        if (corrected && saved) (value==='PRESENT'?present:absent).focus();
       }
     }
-    control.addEventListener('click',()=>{
-      if (performance.now()-draggedAt<400) return;
-      mark(student.mark==='PRESENT'?'ABSENT':'PRESENT');
+    for (const [button,value] of options) button.addEventListener('click',event=>{
+      if (event.detail===0 || performance.now()-draggedAt>=400) choose(value);
     });
-    control.addEventListener('pointerdown',event=>{
+    save.addEventListener('click',()=>{ if (draft.mark && !save.disabled) void mark(draft.mark); });
+    note.addEventListener('keydown', event=>{
+      if (event.key==='Enter' && corrected) save.click();
+    });
+    cancel.addEventListener('click',()=>{
+      resetDraft();
+      update();
+      (student.mark==='PRESENT'?present:absent).focus();
+    });
+    controls.addEventListener('pointerdown',event=>{
       if(!editable || event.button!==0) return;
       startX=event.clientX;pointer=event.pointerId;
-      control.setPointerCapture(pointer);
     });
-    control.addEventListener('pointercancel',()=>{startX=undefined;pointer=undefined;});
-    control.addEventListener('pointerup',event=>{
+    controls.addEventListener('pointercancel',()=>{startX=undefined;pointer=undefined;});
+    controls.addEventListener('pointerup',event=>{
       if(pointer!==event.pointerId || startX===undefined) return;
       const shift=event.clientX-startX;
       startX=undefined;pointer=undefined;
       if(Math.abs(shift)<20) return;
       draggedAt=performance.now();
-      mark(shift<0?'PRESENT':'ABSENT');
+      choose(shift<0?'PRESENT':'ABSENT');
     });
     update();
     refreshControls.set(student.student_id,update);
-    row.append(identity,control);
+    row.append(identity,controls,noteArea);
     return row;
   }
   search.addEventListener('input',draw);

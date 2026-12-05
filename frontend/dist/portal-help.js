@@ -109,7 +109,7 @@ function studentHelpWidgets(dashboard) {
   form.append(label,controls);
   form.addEventListener('submit',event=>{
     event.preventDefault();
-    ask(input.value);
+    void ask(input.value);
   });
 
   let sequence=0, busy=false;

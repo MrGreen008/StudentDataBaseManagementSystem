@@ -103,8 +103,7 @@ public class ExamRepository {
                 actor, assessment.name(), makeupExam,id,input.revision()) == 1;
     }
 
-    public List<Map<String, Object>> schedules(String role, UUID viewer) {
-        String query = """
+    private static final String EXAM_SCHEDULE = """
                 SELECT x.id,x.offering_code,o.name AS course,o.cohort_code,o.term_code,x.title,x.kind,x.room,
                     x.starts_at,x.ends_at,x.max_score,x.pass_score,x.state,x.released_at,x.revision,
                     x.assessment,x.makeup_exam_for,t.name AS term,t.semester_number,t.starts_on::text AS term_starts,
@@ -114,24 +113,29 @@ public class ExamRepository {
                 JOIN college_cohort co ON co.code=o.cohort_code JOIN college_program p ON p.code=co.program_code
                 JOIN academic_department d ON d.code=p.department_code
                 """;
-        String order = " ORDER BY x.starts_at DESC,x.title,x.id";
+    private static final String SCHEDULE_ORDER = " ORDER BY x.starts_at DESC,x.title,x.id";
+    private static final String STUDENT_SCHEDULE = EXAM_SCHEDULE + """
+            WHERE x.state<>'DRAFT' AND (
+                (x.kind='REGULAR' AND ? IN (
+            """ + REGULAR_ROSTER + """
+                ))
+                OR EXISTS (SELECT 1 FROM exam_result m WHERE m.exam_id=x.id AND m.student_id=? AND x.state='RELEASED')
+                OR EXISTS (SELECT 1 FROM student_service_request r WHERE r.exam_id=x.id AND r.student_id=? AND r.kind='BACKLOG')
+                OR (
+            """ + FRESH_BACKLOG + " AND " + OUTSTANDING_FAILURE + "))" + SCHEDULE_ORDER;
+    private static final String FACULTY_SCHEDULE = EXAM_SCHEDULE + """
+            WHERE x.state<>'DRAFT' AND EXISTS (
+                SELECT 1 FROM faculty_assignment a JOIN faculty_profile f ON f.code=a.faculty_code
+                WHERE a.offering_code=x.offering_code AND a.active AND f.active AND f.account_id=?
+            )
+            """ + SCHEDULE_ORDER;
+    private static final String ADMIN_SCHEDULE = EXAM_SCHEDULE + SCHEDULE_ORDER;
+
+    public List<Map<String, Object>> schedules(String role, UUID viewer) {
         return switch (role) {
-            case "STUDENT" -> jdbc.queryForList(query + """
-                    WHERE x.state<>'DRAFT' AND (
-                        (x.kind='REGULAR' AND ? IN (
-                    """ + REGULAR_ROSTER + """
-                        ))
-                        OR EXISTS (SELECT 1 FROM exam_result m WHERE m.exam_id=x.id AND m.student_id=? AND x.state='RELEASED')
-                        OR EXISTS (SELECT 1 FROM student_service_request r WHERE r.exam_id=x.id AND r.student_id=? AND r.kind='BACKLOG')
-                        OR (
-                    """ + FRESH_BACKLOG + " AND " + OUTSTANDING_FAILURE + "))" + order, viewer, viewer, viewer, viewer, viewer);
-            case "FACULTY" -> jdbc.queryForList(query + """
-                    WHERE x.state<>'DRAFT' AND EXISTS (
-                        SELECT 1 FROM faculty_assignment a JOIN faculty_profile f ON f.code=a.faculty_code
-                        WHERE a.offering_code=x.offering_code AND a.active AND f.active AND f.account_id=?
-                    )
-                    """ + order, viewer);
-            default -> jdbc.queryForList(query + order);
+            case "STUDENT" -> jdbc.queryForList(STUDENT_SCHEDULE, viewer, viewer, viewer, viewer, viewer);
+            case "FACULTY" -> jdbc.queryForList(FACULTY_SCHEDULE, viewer);
+            default -> jdbc.queryForList(ADMIN_SCHEDULE);
         };
     }
 

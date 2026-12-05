@@ -180,20 +180,24 @@ public class AttendanceRepository {
                 actor, actor.toString(), id);
     }
 
-    public List<Map<String, Object>> reports(String role, UUID actor) {
-        String query = """
+    private static final String REPORTS = """
                 SELECT r.id,r.session_id,r.student_id,a.display_name AS student,s.starts_at,o.name AS course,
                     r.explanation,r.original_mark,r.decision,r.corrected_mark,r.review_reason,
                     r.reviewed_at,r.revision,r.created_at
                 FROM attendance_report r JOIN academic_session s ON s.id=r.session_id
                 JOIN course_offering o ON o.code=s.offering_code JOIN portal_account a ON a.id=r.student_id
                 """;
-        String order = " ORDER BY (r.decision='OPEN') DESC,r.created_at DESC,r.id";
+    private static final String REPORT_ORDER = " ORDER BY (r.decision='OPEN') DESC,r.created_at DESC,r.id";
+    private static final String FACULTY_REPORTS =
+            REPORTS + " WHERE s.instructor_id=? AND " + AcademicRepository.TEACHES + REPORT_ORDER;
+    private static final String STUDENT_REPORTS = REPORTS + " WHERE r.student_id=?" + REPORT_ORDER;
+    private static final String ADMIN_REPORTS = REPORTS + REPORT_ORDER;
+
+    public List<Map<String, Object>> reports(String role, UUID actor) {
         return switch (role) {
-            case "FACULTY" -> jdbc.queryForList(query + " WHERE s.instructor_id=? AND " + AcademicRepository.TEACHES
-                    + order, actor);
-            case "STUDENT" -> jdbc.queryForList(query + " WHERE r.student_id=?" + order, actor);
-            default -> jdbc.queryForList(query + order);
+            case "FACULTY" -> jdbc.queryForList(FACULTY_REPORTS, actor);
+            case "STUDENT" -> jdbc.queryForList(STUDENT_REPORTS, actor);
+            default -> jdbc.queryForList(ADMIN_REPORTS);
         };
     }
 }

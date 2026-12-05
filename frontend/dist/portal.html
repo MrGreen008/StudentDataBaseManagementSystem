@@ -2,7 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Sign in · Vishvaya</title><link rel="stylesheet" href="/portal.css">
+  <title>Sign in · Vishvaya</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-yEPZ7jP9S0QKiUQ0m3jjsO4ProIW7wvR9gXkI7JOGa2XVsw53Yke2bsdkBbjmmiX" crossorigin="anonymous">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.13.1/font/bootstrap-icons.min.css">
+  <link rel="stylesheet" href="/portal.css">
   <link rel="stylesheet" href="/portal-student.css">
   <link rel="stylesheet" href="/portal-help.css">
   <script src="/portal-workspace.js" defer></script>
@@ -15,8 +18,8 @@
   <script src="/portal.js" defer></script>
 </head>
 <body>
-  <header><a href="/">Vishvaya <span>Institute of Technology</span></a>
-    <select id="theme-toggle" aria-label="Portal theme">
+  <header><a class="portal-brand" href="/">Vishvaya <span>Institute of Technology</span></a>
+    <select class="form-select" id="theme-toggle" aria-label="Portal theme">
       <option value="campus">Campus theme</option>
       <option value="light">Light</option>
       <option value="dark">Dark</option>
@@ -35,8 +38,8 @@
       <img id="portal-photo" src="/images/gathering-hall.jpg" alt="Generated college assembly hall concept">
       <figcaption><span>VISHVAYA INSTITUTE OF TECHNOLOGY</span><h2 id="portal-caption">Your next chapter starts here.</h2><p>One campus. A connected academic community.</p></figcaption>
     </figure>
-    <div class="login-panel">
-    <nav id="portal-roles" aria-label="Choose portal">
+    <div class="login-panel card">
+    <nav class="nav nav-pills" id="portal-roles" aria-label="Choose portal">
       <button type="button" data-role="STUDENT">Student</button>
       <button type="button" data-role="FACULTY">Faculty</button>
       <button type="button" data-role="ADMIN">Administration</button>
@@ -45,7 +48,7 @@
       <h2>Sign in</h2>
       <label>Username or email<input name="username" autocomplete="username" required maxlength="254"></label>
       <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
-      <button>Sign in</button>
+      <button class="btn btn-primary">Sign in</button>
     </form>
     <div class="login-actions"><button id="open-register" type="button">New here? Register</button>
       <button id="open-recovery" type="button">Forgot password?</button></div>
@@ -56,7 +59,7 @@
     <section id="account" hidden>
       <div class="account-intro">
         <p class="account-intro-label">College portal</p>
-        <h2 id="welcome"></h2><p id="role"></p>
+        <h2 id="welcome">College dashboard</h2><p id="role"></p>
       </div>
       <section id="settings" hidden>
       <form id="password">
