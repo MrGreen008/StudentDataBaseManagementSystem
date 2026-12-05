@@ -15,7 +15,7 @@ function showSignIn() {
   document.querySelector('#settings').hidden = true;
   document.querySelector('#dashboard').replaceChildren();
   document.querySelector('#dashboard').hidden = true;
-  document.querySelector('#welcome').textContent = '';
+  document.querySelector('#welcome').textContent = 'College dashboard';
   document.querySelector('#role').textContent = '';
   document.querySelector('#password').reset();
   document.querySelector('#account').hidden = true;
@@ -107,7 +107,7 @@ async function submit(form, action) {
 document.querySelector('#login').addEventListener('submit', event => {
   event.preventDefault();
   const form = event.currentTarget;
-  submit(form, async () => {
+  void submit(form, async () => {
     await csrf();
     const body=new URLSearchParams(new FormData(form));
     body.set('portalRole',document.body.dataset.portalRole);
@@ -121,7 +121,7 @@ document.querySelector('#login').addEventListener('submit', event => {
 document.querySelector('#password').addEventListener('submit', event => {
   event.preventDefault();
   const form = event.currentTarget;
-  submit(form, async () => {
+  void submit(form, async () => {
     await csrf();
     await request('/api/auth/password', {method: 'POST',
       headers: {'Content-Type': 'application/json', [token.headerName]: token.token},
@@ -197,7 +197,7 @@ function editor(fields, values, save) {
   form.append(element('button', 'Save'));
   form.addEventListener('submit', event => {
     event.preventDefault();
-    submit(form, async () => {
+    void submit(form, async () => {
       const body = {};
       for (const field of fields) {
         const input = form.elements[field];
@@ -243,11 +243,25 @@ async function loadDashboard(account) {
   const panels = [...dashboard.children].filter(node => node.tagName === 'SECTION');
   if (panels.length > 1) {
     const navigation = element('nav');
-    navigation.className = 'portal-navigation';
+    navigation.className = 'portal-navigation nav';
     navigation.setAttribute('aria-label', 'Portal sections');
+    const sectionIcons = {
+      Overview:'speedometer2', 'My profile':'person-circle', 'My academic profile':'mortarboard',
+      'My Teaching':'easel2', 'College setup':'building-gear', Accounts:'people',
+      'Access requests':'person-check', 'Public announcements':'megaphone', 'Portal notices':'bell',
+      Timetable:'calendar-week', Attendance:'calendar-check', 'Student Attendance':'calendar-check',
+      'Staff availability':'clock', 'Faculty availability':'clock', 'Academic bulletin':'journal-text',
+      'Exam schedule':'calendar2-event', Results:'bar-chart-line', 'Student requests':'folder2-open',
+      'Help & offices':'life-preserver'
+    };
     panels.forEach((panel, index) => {
       panel.id = 'workspace-' + index;
-      const button = element('button', panel.querySelector('h3')?.textContent || 'My classes');
+      const title = panel.querySelector('h3')?.textContent || 'My classes';
+      const button = element('button', title);
+      const icon = element('i');
+      icon.className = 'bi bi-' + (sectionIcons[title] || 'grid');
+      icon.setAttribute('aria-hidden', 'true');
+      button.prepend(icon);
       button.type = 'button';
       button.setAttribute('aria-controls', panel.id);
       button.addEventListener('click', () => {

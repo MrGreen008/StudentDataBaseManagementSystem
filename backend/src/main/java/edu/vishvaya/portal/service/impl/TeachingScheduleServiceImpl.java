@@ -86,7 +86,8 @@ public class TeachingScheduleServiceImpl implements TeachingScheduleService {
         if (finalized && (input.reason()==null || input.reason().isBlank() || input.revision()==null)) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Give a reason to correct this finalized mark.");
         }
-        boolean saved=finalized?attendance.correctMark(id,student,input,principal.id().toString())
+        boolean notedChange=input.revision()!=null && input.reason()!=null && !input.reason().isBlank();
+        boolean saved=(finalized || notedChange)?attendance.correctMark(id,student,input,principal.id().toString())
                 :attendance.liveMark(id,student,input,principal.id().toString());
         if (!saved) {
             throw conflict("This mark changed. Reload the register.");

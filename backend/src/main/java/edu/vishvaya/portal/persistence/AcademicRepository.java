@@ -24,8 +24,8 @@ public class AcademicRepository {
     private static final String ENROLLED = """
             EXISTS (SELECT 1 FROM academic_enrollment e JOIN student_profile p ON p.account_id=e.student_id
                 WHERE e.student_id=? AND p.active AND e.offering_code=s.offering_code
-                AND %s BETWEEN e.starts_on AND e.ends_on)
-            """.formatted(CLASS_DATE);
+                AND
+            """ + CLASS_DATE + " BETWEEN e.starts_on AND e.ends_on)";
 
     private final JdbcTemplate jdbc;
 
@@ -130,8 +130,7 @@ public class AcademicRepository {
                 """, actor, id, revision) == 1;
     }
 
-    public List<Map<String, Object>> timetable(String role, UUID account, OffsetDateTime start, OffsetDateTime end) {
-        String query = """
+    private static final String TIMETABLE = """
                 SELECT s.id,s.offering_code,o.name AS course,s.room,s.cohort_code,o.term_code,c.course_kind,s.weekly_slot_id,
                     s.starts_at,s.ends_at,s.state,s.revision,s.instructor_id,a.display_name AS instructor,
                     v.state AS availability,v.updated_at AS availability_updated_at
@@ -141,18 +140,26 @@ public class AcademicRepository {
                 LEFT JOIN LATERAL (
                     SELECT state,updated_at FROM faculty_availability
                     WHERE instructor_id=s.instructor_id AND state<>'WITHDRAWN'
-                        AND %s BETWEEN starts_on AND ends_on
+                        AND
+                """ + CLASS_DATE + """
+                         BETWEEN starts_on AND ends_on
                     ORDER BY daily DESC, updated_at DESC, id LIMIT 1
                 ) v ON TRUE
                 WHERE s.starts_at>=? AND s.starts_at<?
-                """.formatted(CLASS_DATE);
-        String order = " ORDER BY s.starts_at,s.offering_code";
+                """;
+    private static final String TIMETABLE_ORDER = " ORDER BY s.starts_at,s.offering_code";
+    private static final String FACULTY_TIMETABLE =
+            TIMETABLE + " AND s.instructor_id=? AND " + TEACHES + TIMETABLE_ORDER;
+    private static final String STUDENT_TIMETABLE = TIMETABLE + " AND (" + ENROLLED + """
+             OR EXISTS (SELECT 1 FROM attendance_records m WHERE m.session_id=s.id AND m.student_id=?))
+            """ + TIMETABLE_ORDER;
+    private static final String ADMIN_TIMETABLE = TIMETABLE + TIMETABLE_ORDER;
+
+    public List<Map<String, Object>> timetable(String role, UUID account, OffsetDateTime start, OffsetDateTime end) {
         return switch (role) {
-            case "FACULTY" -> jdbc.queryForList(query + " AND s.instructor_id=? AND " + TEACHES + order, start, end, account);
-            case "STUDENT" -> jdbc.queryForList(query + " AND (" + ENROLLED + """
-                     OR EXISTS (SELECT 1 FROM attendance_records m WHERE m.session_id=s.id AND m.student_id=?))
-                    """ + order, start, end, account, account);
-            default -> jdbc.queryForList(query + order, start, end);
+            case "FACULTY" -> jdbc.queryForList(FACULTY_TIMETABLE, start, end, account);
+            case "STUDENT" -> jdbc.queryForList(STUDENT_TIMETABLE, start, end, account, account);
+            default -> jdbc.queryForList(ADMIN_TIMETABLE, start, end);
         };
     }
 

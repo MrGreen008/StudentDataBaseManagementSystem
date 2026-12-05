@@ -142,7 +142,9 @@ function studentMonthCalendar(content, {compact = false, report, openReports = (
     const range=period();
     picker.min=range.start || '1900-01';
     picker.max=range.end || '9999-12';
-    month=[picker.min+'-01',month,picker.max+'-01'].sort()[1];
+    const firstMonth=picker.min+'-01', lastMonth=picker.max+'-01';
+    if (month<firstMonth) month=firstMonth;
+    if (month>lastMonth) month=lastMonth;
     const displayed = month;
     heading.textContent = studentMonthLabel.format(new Date(displayed+'T00:00:00Z'));
     picker.value = displayed.slice(0,7);
@@ -156,7 +158,9 @@ function studentMonthCalendar(content, {compact = false, report, openReports = (
     const signature=JSON.stringify([displayed,[...events],[...openReports()]]);
     if (quiet && signature===previousData) return;
     previousData=signature;
-    if (!selected.startsWith(displayed.slice(0,7))) selected = [...events.keys()].sort()[0] || displayed;
+    if (!selected.startsWith(displayed.slice(0,7))) {
+      selected = [...events.keys()].sort((first,second)=>first.localeCompare(second))[0] || displayed;
+    }
     render();
   }
   function render() {
@@ -292,7 +296,7 @@ function studentProfilePanel(content) {
       form.append(label,element('button','Save photo'));
       form.addEventListener('submit', event => {
         event.preventDefault();
-        submit(form,async()=>{
+        void submit(form,async()=>{
           if (field.files[0].size>2*1024*1024) throw new Error('Choose a photo up to 2 MB.');
           await csrf();
           const body = new FormData();
