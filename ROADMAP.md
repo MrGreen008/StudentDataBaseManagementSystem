@@ -121,6 +121,12 @@ Verify a V8 upgrade, draft and published visibility, complete exam rosters, scor
 
 Local Chrome verification covered a fresh database, draft and published exams, course-scoped faculty schedules, private student results, backlog approval, score corrections and revaluation, certificate collection, and updated office guidance. The PostgreSQL integration suite covers the V8 upgrade and revision checks at result release.
 
+## Release 7 — Security review and verification
+
+- Review authentication and session boundaries, notice and attachment privacy, role and assignment scope, secret handling, and local deployment settings.
+- Fix confirmed authorization defects and add regression assertions for permitted and denied access.
+- Record the findings, test results, and deployment checks in the [Release 7 security audit](RELEASE-7-SECURITY.md).
+
 ## Cross-release requirements
 
 - Use synthetic data for the public portfolio/demo; never publish real student personal data.

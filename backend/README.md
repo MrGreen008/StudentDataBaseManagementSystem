@@ -100,7 +100,7 @@ For SMTP failures, the UI distinguishes mailbox authentication, network connecti
 
 ## Portal notices and documents
 
-Overview refreshes when opened. Administrators see all portal notices, including drafts and pending requests. Faculty see approved, currently published student and faculty notices. Students see only published student notices matching any cohort or individual restriction.
+Overview refreshes when opened. Administrators see all portal notices, including drafts and pending requests. Faculty see published notices addressed to them or all faculty, plus student-wide notices and notices for their actively assigned cohorts. Individually addressed student notices are available to the recipient and administrators. Students see only published student notices matching any cohort or individual restriction.
 
 Faculty may save notices for assigned cohorts and submit them for administrator approval. Administrators approve or reject each submission in Portal notices. Any faculty content change requires a new approval. Public website announcements are administered by administrators. Permission to read a notice also controls document downloads.
 

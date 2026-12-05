@@ -7,6 +7,29 @@ import java.util.*;
 
 @Repository
 public class PortalNoticeRepository {
+    private static final String ASSIGNED_COHORT = """
+            EXISTS (SELECT 1 FROM faculty_profile f
+                JOIN faculty_assignment fa ON fa.faculty_code=f.code
+                JOIN course_offering o ON o.code=fa.offering_code
+                WHERE f.account_id=a.id AND f.active AND fa.active AND o.active AND o.cohort_code=n.cohort_code)
+            """;
+    private static final String VISIBLE = """
+            (a.role='ADMIN' OR (
+                n.published AND n.approval_status='APPROVED' AND n.published_at<=CURRENT_TIMESTAMP
+                AND (n.expires_at IS NULL OR n.expires_at>CURRENT_TIMESTAMP)
+                AND (n.account_id IS NULL OR n.account_id=a.id)
+                AND (
+                    (a.role='FACULTY' AND n.audience='FACULTY')
+                    OR (a.role='FACULTY' AND n.audience='STUDENT' AND n.account_id IS NULL
+                        AND (n.cohort_code IS NULL OR
+            """ + ASSIGNED_COHORT + """
+                        ))
+                    OR (a.role='STUDENT' AND n.audience='STUDENT' AND (
+                        n.cohort_code IS NULL OR EXISTS (
+                            SELECT 1 FROM student_profile s WHERE s.account_id=a.id
+                                AND s.active AND s.cohort_code=n.cohort_code)))
+                )))
+            """;
     private final JdbcTemplate jdbc;
     public PortalNoticeRepository(JdbcTemplate jdbc) { this.jdbc = jdbc; }
 
@@ -23,16 +46,8 @@ public class PortalNoticeRepository {
                 SELECT n.id, n.title, n.summary, n.published_at, n.audience, n.approval_status,
                     n.attachment_name, n.published, n.revision, n.topic, n.event_on::text
                 FROM portal_notice n JOIN portal_account a ON a.id = ?
-                WHERE (a.role = 'ADMIN' OR (
-                  n.published AND n.approval_status='APPROVED' AND n.published_at <= CURRENT_TIMESTAMP
-                  AND (n.expires_at IS NULL OR n.expires_at > CURRENT_TIMESTAMP)
-                  AND (a.role='FACULTY' AND n.audience IN ('STUDENT','FACULTY') OR (
-                  a.role='STUDENT' AND n.audience='STUDENT'
-                  AND (n.account_id IS NULL OR n.account_id = a.id)
-                  AND (n.cohort_code IS NULL OR EXISTS (
-                    SELECT 1 FROM student_profile s
-                    WHERE s.account_id = a.id AND s.active AND s.cohort_code = n.cohort_code))))))
-                """+(academic?" AND n.topic<>'GENERAL'":"")
+                WHERE a.enabled AND
+                """+VISIBLE+(academic?" AND n.topic<>'GENERAL'":"")
                 +" ORDER BY n.published_at DESC,n.id", account);
     }
 
@@ -89,9 +104,18 @@ public class PortalNoticeRepository {
                 WHERE id=? AND revision=? AND approval_status='PENDING'
                 """,approve?"APPROVED":"REJECTED",approve,actor.toString(),actor.toString(),id,revision)==1;
     }
-    public Optional<Map<String,Object>> attachment(UUID id) {
-        return jdbc.queryForList("SELECT attachment_name,attachment_data,created_by FROM portal_notice WHERE id=?",id)
+    public Optional<Map<String,Object>> attachmentOwner(UUID id) {
+        return jdbc.queryForList("SELECT created_by,cohort_code FROM portal_notice WHERE id=?",id)
             .stream().findFirst();
+    }
+    public Optional<Map<String,Object>> downloadableAttachment(UUID id, UUID account) {
+        return jdbc.queryForList("""
+                SELECT n.attachment_name,n.attachment_data
+                FROM portal_notice n JOIN portal_account a ON a.id=?
+                WHERE a.enabled AND n.id=? AND n.attachment_data IS NOT NULL AND (
+                """ + VISIBLE + """
+                    OR (a.role='FACULTY' AND n.created_by=a.id::text AND
+                """ + ASSIGNED_COHORT + "))",account,id).stream().findFirst();
     }
     public void attach(UUID id,String name,byte[] data,UUID actor,boolean admin) {
         jdbc.update("""

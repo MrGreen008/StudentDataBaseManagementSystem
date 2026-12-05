@@ -2,6 +2,20 @@
 
 This repository is the Vishvaya Institute of Technology student system, a single-college BTech demo. Use [ROADMAP.md](ROADMAP.md) for release scope and the [root](README.md), [backend](backend/README.md), and [frontend](frontend/README.md) guides for existing conventions and setup. Inspect the relevant code and current Git status before editing.
 
+## Product map
+
+- **Public website** covers departments, campus information, public announcements, and admission enquiries. Public readers should see published data only.
+- **Student portal** shows personal profiles, curriculum, timetables, attendance, exams, results, notices, and service requests.
+- **Faculty portal** covers assigned teaching, class registers and corrections, invigilation, staff availability, and submission of cohort notices.
+- **Administration portal** covers college setup, accounts, approvals, notices, attendance oversight, exams, and student services. The portal owner approves staff access.
+
+## Lessons from earlier changes
+
+- A dashboard alone cannot protect data. Apply audience, record ownership, or active assignment predicates to backend queries, including downloads. Share the notice visibility predicate between lists and attachment reads.
+- Temporary passwords must lead to activation before restricted APIs become available. Enforce this on the server. When changing passwords, account roles, or account status, verify stale sessions lose access.
+- Attendance had to support live marking and reviewed historical corrections together. Gate new marks on class confirmation, keep corrections auditable, and verify the student's record reflects the committed change. Archived registers are read-only.
+- Spring Boot serves the published site and the authenticated portals. Preserve public admission enquiries, approved public content, and local demo setup while changing portal security.
+
 ## Development workflow
 
 - Use `dev` as the development base. Reserve `qa` and `prod` for release promotion, with QA verification before production. Preserve unrelated changes in the working tree.
@@ -21,3 +35,5 @@ This repository is the Vishvaya Institute of Technology student system, a single
 - When changing a demo workflow, verify it from the portal the user will open. For academic fixtures, check the subject, instructor, calendar, and attendance denominators against the underlying sessions.
 - Verify allowed and denied operations for each affected role, including access to another student's record or an unassigned course where applicable. For identity changes, also review sign-in, session lifecycle, account changes, and the public routes that must stay accessible.
 - For schema and authorization changes, run the HTTP integration test against a fresh disposable PostgreSQL database as described in the backend guide. Check the Maven report for skipped tests. For portal changes, exercise each affected role in a separate browser session and check the public page after publishing or withdrawing content.
+- Keep browser-session CSRF protection enabled. Review any exception by exact method and route, with separate authentication for integrations. Verify production HTTPS cookies and deployment controls in the target environment.
+- Use [the Release 7 security audit](RELEASE-7-SECURITY.md) for findings, their fixes, and verification limits. Record future security decisions and test evidence in release documentation.

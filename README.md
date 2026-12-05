@@ -22,6 +22,10 @@ Exam schedules, published results, backlog registration, result reviews, certifi
 
 Use the [local demo sign-in setup](backend/README.md#local-demo-logins) to create fictional student and faculty profiles and generate passwords for your local database.
 
+## Release 7
+
+See the [Release 7 security audit](RELEASE-7-SECURITY.md) for authorization fixes, verification results, and deployment checks. [AGENTS.md](AGENTS.md) describes the system and how to maintain it safely.
+
 ## Local services
 
 - PostgreSQL and Redis run in Docker.
