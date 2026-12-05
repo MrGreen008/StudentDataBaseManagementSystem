@@ -79,7 +79,11 @@ class IdentityIntegrationTest {
     }
 
     private String token() throws Exception {
-        var response = call(browser, "GET", "/api/auth/csrf", "", null, null);
+        return token(browser);
+    }
+
+    private String token(HttpClient client) throws Exception {
+        var response = call(client, "GET", "/api/auth/csrf", "", null, null);
         assertEquals(200, response.statusCode());
         return response.body().split("\"token\":\"")[1].split("\"")[0];
     }
@@ -113,6 +117,9 @@ class IdentityIntegrationTest {
         assertNotEquals(anonymousSession, cookies.getCookieStore().getCookies().getFirst().getValue());
         assertEquals(403, call(browser, "GET", "/api/admin/accounts", "", null, null).statusCode());
         assertEquals(200, call(browser, "GET", "/api/auth/me", "", null, null).statusCode());
+        assertEquals(403, call(browser, "GET", "/api/auth/profile", "", null, null).statusCode());
+        assertEquals(403, call(browser, "POST", "/api/auth/contact", "{\"email\":\"test@example.test\"}",
+                "application/json", token()).statusCode());
         assertEquals(200, call(browser, "GET", "/", "", null, null).statusCode());
 
         String change = "{\"currentPassword\":\"" + temporary + "\",\"newPassword\":\"" + permanent + "\"}";
@@ -220,8 +227,15 @@ class IdentityIntegrationTest {
                 "account_id", student.toString(), "cohort_code", "2026", "active", true), admin);
         assertEquals(1, college.student(student).size());
         assertTrue(college.student(admin).isEmpty());
+        String facultyTemporary = UUID.randomUUID().toString();
+        String facultyPassword = UUID.randomUUID().toString();
         var teacher = accounts.create(new AccountRequests.Create("faculty.one", "Synthetic faculty",
-                UUID.randomUUID().toString(), "FACULTY"), admin);
+                facultyTemporary, "FACULTY"), admin);
+        accounts.changePassword(teacher.id(), 0, facultyTemporary, facultyPassword);
+        var facultyBrowser = HttpClient.newBuilder().cookieHandler(new CookieManager()).build();
+        assertEquals(204, call(facultyBrowser, "POST", "/api/auth/login",
+                "username=faculty.one&password=" + facultyPassword + "&portalRole=FACULTY",
+                "application/x-www-form-urlencoded", token(facultyBrowser)).statusCode());
         college.save("faculty", java.util.Map.of("code", "f1", "name", "Synthetic faculty",
                 "account_id", teacher.id().toString(), "department_code", "cse", "active", true), admin);
         college.save("courses", java.util.Map.of("code", "cs101", "name", "Synthetic computing",
@@ -260,11 +274,22 @@ class IdentityIntegrationTest {
                 "Synthetic notice for cohort 2026", "STUDENT", "2026", student,
                 true, now.minusMinutes(1), now.plusDays(1));
         portalNotices.save(internal, target, admin);
+        byte[] pdf="%PDF-1.4\nSynthetic test document".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
+        var attachment = new org.springframework.mock.web.MockMultipartFile("file","official.pdf","application/pdf",pdf);
+        documents.upload(internal, attachment, admin);
+        String privatePdf = "/api/portal/notices/" + internal + "/attachment";
+        assertEquals(404, call(facultyBrowser, "GET", privatePdf, "", null, null).statusCode());
+        assertEquals(200, call(browser, "GET", privatePdf, "", null, null).statusCode());
         assertTrue(portalNotices.inbox(student).stream().anyMatch(row -> row.get("id").equals(internal)));
-        assertFalse(portalNotices.inbox(teacher.id()).isEmpty());
+        assertFalse(call(facultyBrowser, "GET", "/api/portal/notices", "", null, null)
+                .body().contains(internal.toString()));
         assertFalse(portalNotices.inbox(admin).isEmpty());
         assertFalse(call(browser, "GET", "/api/public/announcements", "", null, null).body().contains(internal.toString()));
         accounts.permissions(teacher.id(), new AccountRequests.Permissions("FACULTY", true, true), admin);
+        assertEquals(401, call(facultyBrowser, "GET", "/api/auth/me", "", null, null).statusCode());
+        assertEquals(204, call(facultyBrowser, "POST", "/api/auth/login",
+                "username=faculty.one&password=" + facultyPassword + "&portalRole=FACULTY",
+                "application/x-www-form-urlencoded", token(facultyBrowser)).statusCode());
         assertThrows(ResponseStatusException.class, () -> portalNotices.save(internal, target, teacher.id()));
         portalNotices.save(internal, new edu.vishvaya.portal.api.PortalNoticeRequest("Unpublished",
                 "Synthetic withdrawn notice", "STUDENT", "2026", student,
@@ -277,19 +302,23 @@ class IdentityIntegrationTest {
                 "Students in the assigned cohort only", "STUDENT", "2026", null,
                 true, now.minusMinutes(1), now.plusDays(1));
         portalNotices.save(facultyNotice, cohortNotice, teacher.id());
-        byte[] pdf="%PDF-1.4\nSynthetic test document".getBytes(java.nio.charset.StandardCharsets.US_ASCII);
-        documents.upload(facultyNotice,new org.springframework.mock.web.MockMultipartFile(
-                "file","official.pdf","application/pdf",pdf),teacher.id());
+        documents.upload(facultyNotice, attachment, teacher.id());
         portalNotices.save(facultyNotice, cohortNotice, teacher.id());
         assertFalse(portalNotices.inbox(student).stream().anyMatch(row -> row.get("id").equals(facultyNotice)));
         long revision=((Number)portalNotices.managed(admin).stream().filter(row->row.get("id").equals(facultyNotice))
                 .findFirst().orElseThrow().get("revision")).longValue();
         documents.approve(facultyNotice,revision,true,admin);
         assertArrayEquals(pdf,documents.download(facultyNotice,student).bytes());
+        String cohortPdf = "/api/portal/notices/" + facultyNotice + "/attachment";
+        assertEquals(200, call(facultyBrowser, "GET", cohortPdf, "", null, null).statusCode());
         assertThrows(ResponseStatusException.class,()->documents.approve(facultyNotice,revision,true,admin));
         assertTrue(portalNotices.inbox(student).stream().anyMatch(row -> row.get("id").equals(facultyNotice)));
         assignment.put("active", false);
         college.save("assignments", assignment, admin);
+        assertFalse(call(facultyBrowser, "GET", "/api/portal/notices", "", null, null)
+                .body().contains(facultyNotice.toString()));
+        assertEquals(404, call(facultyBrowser, "GET", cohortPdf, "", null, null).statusCode());
+        assertThrows(ResponseStatusException.class, () -> documents.upload(facultyNotice, attachment, teacher.id()));
         assertThrows(ResponseStatusException.class, () -> portalNotices.save(facultyNotice, cohortNotice, teacher.id()));
         recurringSchedule(admin,teacher.id());
         for (String audience : List.of("STUDENT", "ADMIN")) {

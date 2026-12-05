@@ -46,8 +46,10 @@ public class PortalDocumentService {
         notices.lockIdentity();
         var account=accounts.byId(actor).orElseThrow();
         boolean admin=account.role().equals("ADMIN");
-        var notice=notices.attachment(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
-        if(!admin && (!account.role().equals("FACULTY") || !actor.toString().equals(notice.get("created_by"))))
+        var notice=notices.attachmentOwner(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
+        if(!account.enabled() || (!admin && (!account.role().equals("FACULTY")
+                || !actor.toString().equals(notice.get("created_by"))
+                || !notices.teaches(actor,(String)notice.get("cohort_code")))))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
         if(file.isEmpty() || file.getSize()>5*1024*1024)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Choose a PDF of up to 5 MB.");
@@ -65,13 +67,8 @@ public class PortalDocumentService {
         }
     }
     public Document download(UUID id,UUID actor) {
-        var account=accounts.byId(actor).orElseThrow();
-        var notice=notices.attachment(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
-        boolean allowed=account.role().equals("ADMIN")
-            || account.role().equals("FACULTY") && actor.toString().equals(notice.get("created_by"))
-            || notices.inbox(actor).stream().anyMatch(row->row.get("id").equals(id));
-        if(!allowed || notice.get("attachment_data")==null)
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND);
+        var notice=notices.downloadableAttachment(id,actor)
+                .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND));
         return new Document((String)notice.get("attachment_name"),(byte[])notice.get("attachment_data"));
     }
 }

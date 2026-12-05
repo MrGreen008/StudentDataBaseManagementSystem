@@ -64,7 +64,9 @@ public class ApiExceptionHandler {
     @ExceptionHandler(Exception.class)
     @ResponseStatus(HttpStatus.INTERNAL_SERVER_ERROR)
     public ProblemDetail unexpectedFailure(Exception exception) {
-        log.error("Unexpected API failure", exception);
+        var frames = exception.getStackTrace();
+        log.error("Unexpected API failure: {} at {}", exception.getClass().getName(),
+                frames.length == 0 ? "unknown" : frames[0].toString());
         return ProblemDetail.forStatusAndDetail(HttpStatus.INTERNAL_SERVER_ERROR,
                 "The request could not be completed. Please try again later.");
     }
