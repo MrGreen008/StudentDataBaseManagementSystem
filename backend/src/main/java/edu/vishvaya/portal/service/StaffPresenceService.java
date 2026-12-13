@@ -89,6 +89,27 @@ public class StaffPresenceService {
     }
 
     @Transactional
+    public void recordStaffAttendance(AccountPrincipal principal,UUID staff,Punch punch,OffsetDateTime occurred,
+                                      LocalTime until,String reason) {
+        lockStaff(principal);
+        if (!"ADMIN".equals(principal.role()) || staff.equals(principal.id())) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,"Another administrator must record your attendance.");
+        }
+        requireStaff(staff);
+        if (reason==null || reason.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Enter a reason for recording this staff punch.");
+        }
+        var day=validate(punch,occurred,until).toLocalDate();
+        UUID id=UUID.randomUUID();
+        String actor=principal.id().toString();
+        if (!presence.recordPunch(id,staff,punch.name(),occurred,day,until,reason.strip(),"PORTAL","PENDING",actor)) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"Review the existing pending punch request for that date.");
+        }
+        apply(id,staff,punch,occurred,until,actor);
+        presence.review(id,true,reason.strip(),principal.id());
+    }
+
+    @Transactional
     public void review(AccountPrincipal principal,UUID id,boolean approved,String note) {
         lockStaff(principal);
         if (!principal.role().equals("ADMIN")) throw new ResponseStatusException(HttpStatus.FORBIDDEN);

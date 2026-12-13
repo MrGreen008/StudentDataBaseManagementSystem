@@ -10,7 +10,9 @@ import java.util.UUID;
 
 public interface AcademicService {
     List<Map<String, Object>> enrollments(AccountPrincipal principal);
+    List<Map<String, Object>> enrollmentChoices(AccountPrincipal principal);
     void enroll(String offering, UUID student, Enrollment input, AccountPrincipal principal);
+    void removeEnrollment(String offering, UUID student, long revision, AccountPrincipal principal);
     List<Map<String, Object>> teachingChoices();
     List<Map<String, Object>> timetable(LocalDate week, AccountPrincipal principal);
     void schedule(UUID id, Session input, AccountPrincipal principal);

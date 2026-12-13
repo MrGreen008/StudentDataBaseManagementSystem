@@ -56,8 +56,7 @@ public class TeachingScheduleServiceImpl implements TeachingScheduleService {
     @Override @Transactional
     public void confirmAttendance(UUID id, long revision, AccountPrincipal principal) {
         lock(principal);
-        if (!academic.assigned(id,principal.id())) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Class not found.");
-        var session = academic.session(id).orElseThrow();
+        var session = classRegister(id,principal);
         if (academic.termClosed(id) || "CANCELLED".equals(session.get("state"))) {
             throw conflict("This register is closed.");
         }
@@ -70,8 +69,7 @@ public class TeachingScheduleServiceImpl implements TeachingScheduleService {
     @Override @Transactional
     public void liveMark(UUID id, UUID student, LiveMark input, AccountPrincipal principal) {
         lock(principal);
-        if (!academic.assigned(id,principal.id())) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Class not found.");
-        var session=academic.session(id).orElseThrow();
+        var session=classRegister(id,principal);
         boolean finalized="SUBMITTED".equals(session.get("state"));
         if (academic.termClosed(id) || (!finalized && !"SCHEDULED".equals(session.get("state")))
                 || ((Timestamp) session.get("starts_at")).toInstant().isAfter(Instant.now())) {
@@ -96,6 +94,14 @@ public class TeachingScheduleServiceImpl implements TeachingScheduleService {
 
     @Override public List<Map<String,Object>> attendanceTerms() {
         return schedules.attendanceTerms();
+    }
+
+    private Map<String,Object> classRegister(UUID id, AccountPrincipal principal) {
+        if (!"ADMIN".equals(principal.role()) && !academic.assigned(id,principal.id())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND,"Class not found.");
+        }
+        return academic.session(id)
+                .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"Class not found."));
     }
 
     @Override @Transactional

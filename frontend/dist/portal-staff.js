@@ -136,23 +136,29 @@ function staffAvailabilityPanel(content,account) {
   if (student) {controls.append(refresh);return load;}
   const manual=element('div');manual.className='academic-toolbar';
   manual.append(academicAction('Request check-in',()=>manualForm(true)),academicAction('Request check-out',()=>manualForm(false)));
+  if (admin) manual.append(academicAction('Record staff check-in',()=>manualForm(true,true)),
+    academicAction('Record staff check-out',()=>manualForm(false,true)));
   controls.append(manual,refresh);
-  function manualForm(checkIn) {
-    const form=academicEditor(area,checkIn?'Request check-in':'Request check-out',
-      ['punch_time',...(checkIn?['available_until']:[]),'reason'],{},async values=>{
-        await mutate(api+'/requests',{punch:checkIn?'CHECK_IN':'CHECK_OUT',occurredAt:values.punch_time+':00+05:30',
+  async function manualForm(checkIn,recordForStaff=false) {
+    const staff = recordForStaff ? (await request(api)).filter(row=>row.id!==account.id) : [];
+    const title = (recordForStaff ? 'Record staff ' : 'Request ') + (checkIn ? 'check-in' : 'check-out');
+    const form=academicEditor(area,title,
+      [...(recordForStaff?['staff']:[]),'punch_time',...(checkIn?['available_until']:[]),'reason'],{},async values=>{
+        await mutate(api+(recordForStaff?'/history/'+values.staff:'/requests'),
+          {punch:checkIn?'CHECK_IN':'CHECK_OUT',occurredAt:values.punch_time+':00+05:30',
           availableUntil:checkIn?values.available_until:null,reason:values.reason},'POST');
-        area.replaceChildren(element('p','Submitted for administrator approval.'));
+        area.replaceChildren(element('p',recordForStaff?'Staff attendance recorded.':'Submitted for administrator approval.'));
         await load();
       });
+    if (recordForStaff) replaceWithSelect(form,'staff',staff.map(row=>academicOption(row.id,row.display_name)));
     form.elements.punch_time.type='datetime-local';
     form.elements.punch_time.value=campusInput(new Date());
-    form.elements.reason.required=false;form.elements.reason.maxLength=500;
+    form.elements.reason.required=recordForStaff;form.elements.reason.maxLength=500;
     if(checkIn) {
       form.elements.available_until.type='time';
       if(form.elements.punch_time.value.slice(11,16)<'17:00') form.elements.available_until.value='17:00';
     }
-    form.querySelector('button').textContent='Submit request';
+    form.querySelector('button').textContent=recordForStaff?'Record attendance':'Submit request';
     revealEditor(area);
   }
   function review(row) {

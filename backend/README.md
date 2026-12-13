@@ -15,6 +15,9 @@ V13 adds faculty profiles, invigilation assignments, and staff punch approvals. 
 
 V16 adds **Teaching requests** for current and future course offerings. Activated faculty choose a department and subject offering, then track the decision in the same view. Administrators can approve or decline under **Teaching requests**. Approval adds the existing type of teaching assignment and creates a missing faculty profile in the offering’s department. Existing faculty profiles keep their home department.
 
+- **Faculty → Teaching requests → Request a teaching assignment**. Select a department and the subject offering, then click **Request assignment**. If there are no choices, an administrator must check for an active course, cohort, and offering in an active term that has not ended. Existing assignments and pending requests are excluded.
+- **Administration → Teaching requests → Manage teaching assignments → Assign faculty**. Select an active faculty profile, filter by course department, and select the subject, cohort, and term. To move a faculty member's home department, use **Manage faculty departments** and edit their profile. Course assignments are separate records. Retire an old assignment with its **Active** checkbox and create a new assignment when appropriate.
+
 For direct assignment, open **College setup → Faculty profiles** and link the approved faculty account to a department. Then open **College setup → Teaching assignments → Assign faculty** and choose that profile and a course offering. An offering ties a subject to a cohort and term.
 
 To publish recurring semester classes, set the semester number on the term and open **Timetable → Weekly patterns → Add recurring slot**. Select the teaching assignment, weekday, times and room, then choose **Save and publish**. Repeat for the weekly pattern. Spring Boot generates upcoming classes for the assigned faculty and enrolled students. **Timetable → Dated classes** handles one-off classes. To publish a timetable document, use the Timetable topic under **Portal notices**.
@@ -53,6 +56,14 @@ java -cp "backend/target/BOOT-INF/lib/*" backend/demo/ProvisionTeachingDemo.java
 ```
 
 Open `backend/target/portal-demo-logins.md` for the four local sign-ins and student enrollment numbers. The file is ignored by Git. The setup uses the loopback PostgreSQL connection from the root `.env` and populates the fictional 2026 teaching scenario if the fixture accounts are absent. Each of the five demo students has an eight-semester plan. Completed terms have archived attendance, and later terms have scheduled classes and sample exams. Rerunning refreshes synthetic attendance through the current day and keeps existing attendance corrections, reports, and published results. The two test instructors can check in manually. Other fictional instructors have sample check-in windows during the remaining teaching days.
+
+### Enter student and faculty data in the portal
+
+- In **College setup** create the department, program, cohort, term, subject and course offering. In **Accounts → Create account** create a student sign-in. Under **Students → Unassigned students**, assign the department and cohort. Use the student directory to move or deactivate a student. Deactivation revokes sign-in and preserves campus records.
+- In **Faculty directory**, link an approved faculty account to its home department. Assign teaching under **Teaching requests → Manage teaching assignments** or review an instructor's request for a course offering.
+- Administrators use **Students → Course enrollments** to attach subjects. Faculty use **Course enrollments** for their active assignments and can enroll students from the offering's cohort. Edit enrollment dates to end an enrollment with recorded data. Removal is available for unarchived enrollments without attendance or exam results.
+- In **Timetable → Dated classes**, create a class within its term. Once it starts, an administrator or the assigned instructor can open the register, confirm the class took place, and enter Present or Absent. Finalized marks require a correction reason and archived registers stay read-only. Enter marks and results in **Exam schedules** to publish grades.
+- Administrators can record a missing staff check-in or check-out with a reason in **Staff availability**. The existing seven-day window and separate reviewer for an administrator's own attendance still apply.
 
 Flyway V10 adds optional semester numbers, course formats, enrollment numbers, dates of birth, class advisers and dated portal notices. Maintain the official profile fields and course formats in **College setup**. A class adviser must be an enabled faculty account. The adviser’s email appears to their assigned student when the faculty account has an email address. Existing records can leave the new fields empty.
 

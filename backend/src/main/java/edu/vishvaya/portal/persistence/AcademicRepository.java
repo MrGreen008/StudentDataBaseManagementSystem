@@ -33,15 +33,47 @@ public class AcademicRepository {
         this.jdbc = jdbc;
     }
 
-    public List<Map<String, Object>> enrollments(UUID student) {
+    private static final String ASSIGNED_OFFERING = """
+            EXISTS (SELECT 1 FROM faculty_assignment a JOIN faculty_profile f ON f.code=a.faculty_code
+                WHERE a.offering_code=o.code AND a.active AND f.active AND f.account_id=?)
+            """;
+
+    public List<Map<String, Object>> enrollments(UUID student, UUID faculty) {
         return jdbc.queryForList("""
                 SELECT e.offering_code, o.name AS course, o.term_code, p.name AS student,
                     e.student_id, e.starts_on::text, e.ends_on::text, e.revision
                 FROM academic_enrollment e JOIN course_offering o ON o.code=e.offering_code
                 LEFT JOIN student_profile p ON p.account_id=e.student_id
                 WHERE e.student_id=COALESCE(?,e.student_id)
+                  AND (?::uuid IS NULL OR (o.active AND
+                """ + ASSIGNED_OFFERING + """
+                  ))
                 ORDER BY e.starts_on DESC, o.name, p.name
-                """, student);
+                """, student, faculty, faculty);
+    }
+
+    public boolean assignedOffering(String offering, UUID faculty) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT 1 FROM course_offering o WHERE o.code=? AND o.active AND
+                """ + ASSIGNED_OFFERING + ")", Boolean.class, offering, faculty));
+    }
+
+    public List<Map<String, Object>> enrollmentChoices(UUID faculty) {
+        return jdbc.queryForList("""
+                SELECT p.account_id AS student_id,p.name AS student,p.cohort_code,d.name AS department,
+                    o.code AS offering_code,o.name AS course,t.name AS term,t.starts_on::text,t.ends_on::text
+                FROM course_offering o JOIN academic_term t ON t.code=o.term_code
+                JOIN college_cohort c ON c.code=o.cohort_code
+                JOIN college_program g ON g.code=c.program_code
+                JOIN academic_department d ON d.code=g.department_code
+                JOIN student_profile p ON p.cohort_code=c.code
+                JOIN portal_account u ON u.id=p.account_id
+                WHERE o.active AND t.active AND t.attendance_closed_at IS NULL AND p.active
+                  AND u.enabled AND u.role='STUDENT' AND (?::uuid IS NULL OR
+                """ + ASSIGNED_OFFERING + """
+                )
+                ORDER BY d.name,p.name,o.name,t.starts_on,o.code
+                """, faculty, faculty);
     }
 
     public List<Map<String, Object>> teachingChoices() {
@@ -75,9 +107,27 @@ public class AcademicRepository {
                     """, offering, student, input.startsOn(), input.endsOn(), actor, actor) == 1;
         }
         return jdbc.update("""
-                UPDATE academic_enrollment SET starts_on=?,ends_on=?,updated_by=?,revision=revision+1
-                WHERE offering_code=? AND student_id=? AND revision=?
-                """, input.startsOn(), input.endsOn(), actor, offering, student, input.revision()) == 1;
+                UPDATE academic_enrollment e SET starts_on=?,ends_on=?,updated_by=?,revision=revision+1
+                WHERE e.offering_code=? AND e.student_id=? AND e.revision=?
+                  AND NOT EXISTS (
+                    SELECT 1 FROM attendance_records m JOIN academic_session s ON s.id=m.session_id
+                    WHERE s.offering_code=e.offering_code AND m.student_id=e.student_id
+                      AND (s.starts_at AT TIME ZONE 'Asia/Kolkata')::date NOT BETWEEN ? AND ?
+                  )
+                """, input.startsOn(), input.endsOn(), actor, offering, student, input.revision(),
+                input.startsOn(), input.endsOn()) == 1;
+    }
+
+    public boolean removeEnrollment(String offering, UUID student, long revision) {
+        return jdbc.update("""
+                DELETE FROM academic_enrollment e USING course_offering o,academic_term t
+                WHERE e.offering_code=? AND e.student_id=? AND e.revision=?
+                  AND o.code=e.offering_code AND t.code=o.term_code AND t.attendance_closed_at IS NULL
+                  AND NOT EXISTS (SELECT 1 FROM academic_session s JOIN attendance_records m ON m.session_id=s.id
+                                  WHERE s.offering_code=o.code AND m.student_id=e.student_id)
+                  AND NOT EXISTS (SELECT 1 FROM college_exam x JOIN exam_result r ON r.exam_id=x.id
+                                  WHERE x.offering_code=o.code AND r.student_id=e.student_id)
+                """, offering, student, revision) == 1;
     }
 
     public Optional<String> schedulingCohort(Session input, LocalDate firstDate, LocalDate lastDate) {

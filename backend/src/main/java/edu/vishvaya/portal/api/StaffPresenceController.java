@@ -80,6 +80,12 @@ public class StaffPresenceController {
         presence.review(principal,id,input.approved(),input.note());
     }
 
+    @PostMapping("/api/admin/availability/history/{staff}")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void record(@PathVariable UUID staff,@Valid @RequestBody Request input,@AuthenticationPrincipal AccountPrincipal principal) {
+        presence.recordStaffAttendance(principal,staff,input.punch(),input.occurredAt(),input.availableUntil(),input.reason());
+    }
+
     @PostMapping("/api/integrations/staff-punches")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void ingest(@RequestHeader(value="Authorization",required=false) String authorization,
