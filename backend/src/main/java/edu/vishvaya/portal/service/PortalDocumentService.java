@@ -51,6 +51,11 @@ public class PortalDocumentService {
                 || !actor.toString().equals(notice.get("created_by"))
                 || !notices.teaches(actor,(String)notice.get("cohort_code")))))
             throw new ResponseStatusException(HttpStatus.FORBIDDEN);
+        Document document = readPdf(file);
+        notices.attach(id,document.name(),document.bytes(),actor,admin);
+    }
+
+    public static Document readPdf(MultipartFile file) {
         if(file.isEmpty() || file.getSize()>5*1024*1024)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Choose a PDF of up to 5 MB.");
         try {
@@ -61,7 +66,7 @@ public class PortalDocumentService {
                 .replaceAll("[^a-zA-Z0-9._ -]","_");
             name=name.substring(0,Math.min(170,name.length()));
             if(!name.toLowerCase(Locale.ROOT).endsWith(".pdf")) name+=".pdf";
-            notices.attach(id,name,bytes,actor,admin);
+            return new Document(name,bytes);
         } catch(java.io.IOException exception) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"Unable to read document.");
         }

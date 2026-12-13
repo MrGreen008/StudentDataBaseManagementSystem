@@ -6,6 +6,8 @@ import jakarta.validation.Valid;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.web.multipart.MultipartFile;
 import java.util.*;
 
 @RestController
@@ -24,9 +26,18 @@ public class PortalNoticeController {
     public List<Map<String,Object>> managed(@AuthenticationPrincipal AccountPrincipal principal) {
         return notices.managed(principal.id());
     }
-    @PutMapping("/api/staff/portal-notices/{id}") @ResponseStatus(HttpStatus.NO_CONTENT)
+    @PutMapping(value="/api/staff/portal-notices/{id}", consumes=MediaType.APPLICATION_JSON_VALUE)
+    @ResponseStatus(HttpStatus.NO_CONTENT)
     public void save(@PathVariable UUID id, @Valid @RequestBody PortalNoticeRequest request,
                      @AuthenticationPrincipal AccountPrincipal principal) {
         notices.save(id,request,principal.id());
+    }
+
+    @PutMapping(value="/api/staff/portal-notices/{id}", consumes=MediaType.MULTIPART_FORM_DATA_VALUE)
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void saveWithAttachment(@PathVariable UUID id, @Valid @RequestPart("notice") PortalNoticeRequest request,
+                                   @RequestPart("file") MultipartFile file,
+                                   @AuthenticationPrincipal AccountPrincipal principal) {
+        notices.saveWithAttachment(id,request,file,principal.id());
     }
 }

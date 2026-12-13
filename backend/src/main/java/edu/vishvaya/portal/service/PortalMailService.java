@@ -3,6 +3,8 @@ package edu.vishvaya.portal.service;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSenderImpl;
+import org.springframework.mail.javamail.MimeMessageHelper;
+import org.springframework.core.io.ByteArrayResource;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
@@ -43,6 +45,22 @@ public class PortalMailService {
         }
     }
 
+    public void sendDocument(String to, String subject, String body, PortalDocumentService.Document document) {
+        requireConfigured();
+        try {
+            var message = sender.createMimeMessage();
+            var helper = new MimeMessageHelper(message, true, "UTF-8");
+            helper.setFrom(from);
+            helper.setTo(to);
+            helper.setSubject(subject);
+            helper.setText(body);
+            helper.addAttachment(document.name(), new ByteArrayResource(document.bytes()), "application/pdf");
+            sender.send(message);
+        } catch (jakarta.mail.MessagingException | org.springframework.mail.MailException exception) {
+            throw deliveryFailure(exception);
+        }
+    }
+
     private ResponseStatusException deliveryFailure(Exception exception) {
         StringBuilder diagnostic=new StringBuilder();
         for(Throwable cause=exception;cause!=null;cause=cause.getCause())
@@ -53,7 +71,7 @@ public class PortalMailService {
         if(exception instanceof org.springframework.mail.MailAuthenticationException
                 || details.contains("authenticationfailed") || details.contains("535") || details.contains("534")) {
             category="SMTP_AUTHENTICATION_FAILED";
-            message="The email service could not sign in to the sending mailbox. The administrator must check the sender address and Google app password.";
+            message="The email service could not sign in. The administrator must check the SMTP credentials, including the Google app password if using Gmail.";
         } else if(details.contains("unknownhost") || details.contains("connect") || details.contains("timed out")) {
             category="SMTP_CONNECTION_FAILED";
             message="The email service could not connect to the mail server. Check the internet connection and SMTP settings.";

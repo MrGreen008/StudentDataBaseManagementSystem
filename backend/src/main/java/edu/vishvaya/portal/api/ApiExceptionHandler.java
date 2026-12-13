@@ -13,6 +13,11 @@ import java.util.stream.Collectors;
 
 @RestControllerAdvice
 public class ApiExceptionHandler {
+    @ExceptionHandler(org.springframework.web.method.annotation.HandlerMethodValidationException.class)
+    public ProblemDetail invalidMethodParameters(org.springframework.web.method.annotation.HandlerMethodValidationException exception) {
+        return ProblemDetail.forStatusAndDetail(exception.getStatusCode(), "Please check the reference and submitted fields.");
+    }
+
     @ExceptionHandler(org.springframework.web.multipart.MaxUploadSizeExceededException.class)
     @ResponseStatus(HttpStatus.PAYLOAD_TOO_LARGE)
     public ProblemDetail uploadTooLarge() {

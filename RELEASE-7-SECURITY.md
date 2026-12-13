@@ -41,6 +41,13 @@ The application passed the checks above in the local demo environment. Deploymen
 - The shared inbox gives active administration and faculty accounts access to enquiry contact details and status updates. The public route still accepts submissions. Staff inbox responses use `Cache-Control: no-store`.
 - Status changes require CSRF protection and an up-to-date revision. The service rechecks the signed-in account and records the reviewer through the existing audit columns.
 - The disposable PostgreSQL HTTP suite applied V17 over an existing enquiry and verified public submission, both staff roles, denied anonymous and student access, a missing CSRF token, and a stale update.
+- V18 uses the applicant address stored on the enquiry as the sole email recipient. Staff reply routes retain CSRF and role checks. Attachments use the existing PDF size and file signature checks. A durable send attempt ID prevents replaying the same submission, and reply history distinguishes SMTP acceptance from unconfirmed delivery.
+
+## Portal workflow audit
+
+- Administrators can open attendance discrepancies and view live, finalized, and archived class registers. Faculty reach the same confirmation and marking controls from Timetable and Student Attendance. Existing instructor assignment checks determine who can read or mark faculty registers.
+- An administrator or assigned faculty reviewer can close an obsolete discrepancy with a rejection reason after the mark has been corrected elsewhere. Accepting a correction still requires the original mark revision. Archived terms reject new discrepancies and dated-class edits.
+- Notice edits and PDF attachments now save together. A failed attachment validation cannot publish a new notice or change an existing one. Faculty submissions still require cohort assignment and administrator approval.
 
 ## Deployment checks
 
