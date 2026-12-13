@@ -36,6 +36,12 @@ The application passed the checks above in the local demo environment. Deploymen
 - Approval creates the teaching assignment and records the decision in one transaction. A pending request grants no class access. Existing owner-only staff account approval continues through **Access requests**.
 - The disposable PostgreSQL HTTP suite covers V16, the faculty/admin role boundary, missing CSRF tokens, duplicate submissions, decline and resubmission, approval, and recurring class generation using the approved assignment.
 
+## Admission enquiry review
+
+- The shared inbox gives active administration and faculty accounts access to enquiry contact details and status updates. The public route still accepts submissions. Staff inbox responses use `Cache-Control: no-store`.
+- Status changes require CSRF protection and an up-to-date revision. The service rechecks the signed-in account and records the reviewer through the existing audit columns.
+- The disposable PostgreSQL HTTP suite applied V17 over an existing enquiry and verified public submission, both staff roles, denied anonymous and student access, a missing CSRF token, and a stale update.
+
 ## Deployment checks
 
 - Verify HTTPS, cookie behavior, proxy headers, rate limiting, mail delivery, and staff device integration in the intended QA environment. Authentication throttling is per process and uses the direct peer address.

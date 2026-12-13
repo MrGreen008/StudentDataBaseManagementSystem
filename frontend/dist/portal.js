@@ -239,7 +239,10 @@ async function loadDashboard(account) {
     academicSection(dashboard,'Teaching requests',content=>teachingRequestsPanel(content,false));
   }
   if (account.role === 'ADMIN') await noticeTools(dashboard);
-  if (account.role === 'ADMIN' || account.role === 'FACULTY') await portalNoticeTools(dashboard, account);
+  if (account.role === 'ADMIN' || account.role === 'FACULTY') {
+    academicSection(dashboard, 'Admission Enquiries', admissionEnquiriesPanel);
+    await portalNoticeTools(dashboard, account);
+  }
   academicPanels(dashboard, account);
   studentServicePanels(dashboard, account);
   const panels = [...dashboard.children].filter(node => node.tagName === 'SECTION');
@@ -250,7 +253,7 @@ async function loadDashboard(account) {
     const sectionIcons = {
       Overview:'speedometer2', 'My profile':'person-circle', 'My academic profile':'mortarboard',
       'My Teaching':'easel2', 'Teaching requests':'person-plus', 'College setup':'building-gear', Accounts:'people',
-      'Access requests':'person-check', 'Public announcements':'megaphone', 'Portal notices':'bell',
+      'Access requests':'person-check', 'Admission Enquiries':'inbox', 'Public announcements':'megaphone', 'Portal notices':'bell',
       Timetable:'calendar-week', Attendance:'calendar-check', 'Student Attendance':'calendar-check',
       'Staff availability':'clock', 'Faculty availability':'clock', 'Academic bulletin':'journal-text',
       'Exam schedule':'calendar2-event', Results:'bar-chart-line', 'Student requests':'folder2-open',

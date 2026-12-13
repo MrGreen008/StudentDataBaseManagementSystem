@@ -144,7 +144,7 @@ Sessions expire after 30 idle minutes. Password changes require a fresh sign-in.
 
 Fetch a fresh CSRF token after sign-in and send it with every authenticated mutation, login and logout. Account roles are `ADMIN`, `FACULTY` and `STUDENT`. Temporary-password accounts can inspect their own identity, change their password and log out. Swagger UI and OpenAPI now require an administrator session.
 
-Run `mvn test` with JDK 21. The HTTP/PostgreSQL integration test runs when `R2_TEST_DATABASE_URL` and `R2_TEST_DATABASE_PASSWORD` point to a fresh, disposable PostgreSQL database owned by `postgres`. It migrates through V3 and V7, seeds a portal notice, applies V11, then starts the application to apply V12 through V16. It checks identity, staff approval, teaching requests, notice behavior, concurrent and recurring timetable writes, exam publication and student calendar scope. Use a new disposable database on each run.
+Run `mvn test` with JDK 21. The HTTP/PostgreSQL integration test runs when `R2_TEST_DATABASE_URL` and `R2_TEST_DATABASE_PASSWORD` point to a fresh, disposable PostgreSQL database owned by `postgres`. It migrates through V3 and V7, seeds a portal notice, applies V11, then starts the application to apply V12 through V17. It checks identity, staff approval, admission enquiry review, teaching requests, notice behavior, concurrent and recurring timetable writes, exam publication and student calendar scope. Use a new disposable database on each run.
 
 The Spring Boot application serves the public website and its API from the same origin. PostgreSQL stores the public profile, announcements, and admission enquiries. Redis caches college overview metrics for two minutes. Flyway creates and seeds the database schema on first startup.
 
@@ -188,7 +188,9 @@ Do not publish the local `.env` file or use real student records on a public dem
 - Departments: `GET /api/public/departments`
 - Admission form: `POST /api/public/enquiries`
 
-The public homepage reads announcements, metrics, and department names from the API. Submitting the admission form validates consent and stores the enquiry in PostgreSQL. This release does not expose an API for reading enquiries publicly; inspect them through an authenticated database connection in IntelliJ.
+The public homepage reads announcements, metrics, and department names from the API. Submitting the admission form validates consent, stores the enquiry in PostgreSQL, and returns a reference to the applicant. In the administration or faculty portal, open **Admission Enquiries** to browse existing and new submissions, filter by status, and open an enquiry to review contact details and the message. Choose **Mark in review** or **Mark resolved** to update the shared record. **Refresh enquiries** loads the latest submissions and status changes.
+
+V17 adds revision checks to existing and new enquiries. The staff-only API uses `GET /api/staff/admission-enquiries` and `PUT /api/staff/admission-enquiries/{reference}` with `status` (`IN_REVIEW` or `RESOLVED`) and the last-read `revision`. Writes require CSRF protection and record the authenticated reviewer in the existing audit columns.
 
 Database rows carry `created_by`, `created_at`, `updated_by`, and `updated_at` audit metadata. Existing seed data is attributed to `SYSTEM`; public admission enquiries are attributed to `PUBLIC`. Authenticated writes take the actor ID from the Spring Security principal. PostgreSQL updates `updated_at` automatically; the application sets `updated_by` on authenticated updates.
 
