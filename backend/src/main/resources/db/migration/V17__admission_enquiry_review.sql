@@ -1,0 +1,1 @@
+ALTER TABLE admission_enquiry ADD COLUMN revision BIGINT NOT NULL DEFAULT 0;
