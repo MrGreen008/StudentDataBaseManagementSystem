@@ -16,15 +16,24 @@ themeToggle.addEventListener('change',()=>{
 
 const selfService=document.querySelector('#self-service');
 function showSelfService(title) {
-  selfService.hidden=false;selfService.replaceChildren(element('h3',title));
+  const signIn=document.querySelector('#sign-in-view');
+  const heading=element('h2',title);heading.tabIndex=-1;
+  signIn.hidden=true;
+  selfService.hidden=false;selfService.replaceChildren(heading);
   const close=element('button','Back to sign in');close.type='button';
-  close.addEventListener('click',()=>{selfService.hidden=true;selfService.replaceChildren();});
+  close.addEventListener('click',()=>{
+    selfService.hidden=true;selfService.replaceChildren();signIn.hidden=false;
+    document.querySelector('#login input').focus();
+  });
   selfService.append(close);
+  heading.focus();
+  return close;
 }
 document.querySelector('#open-register').addEventListener('click',async()=>{
   const role=document.body.dataset.portalRole;
   const student=role==='STUDENT';
-  showSelfService(student?'Register for demo access':'Request staff access');
+  const back=showSelfService(student?'Register for demo access':
+    role==='ADMIN'?'Request administrator access':'Request faculty access');
   const image=element('img');image.alt='Registration CAPTCHA. Enter the characters shown.';image.className='captcha';
   image.hidden=true;
   const refresh=element('button','Get another CAPTCHA');refresh.type='button';
@@ -59,9 +68,11 @@ document.querySelector('#open-register').addEventListener('click',async()=>{
     if(busy || image.hidden) throw new Error('Load a CAPTCHA image before submitting.');
     try {
       await mutate('/api/auth/register',{...body,role},'POST');
-      selfService.replaceChildren(element('h3','Check your email'),element('p',
-        student?'Registration successful. Your username and temporary password have been emailed to you. Sign in above, then choose a new password.':
-          'Your request was submitted. Check your email for confirmation. The portal owner will email their decision after review.'));
+      if (!form.isConnected) return;
+      selfService.replaceChildren(element('h2','Check your email'),element('p',
+        student?'Your username and temporary password have been emailed to you. Return to sign in, then choose a new password.':
+          'Your request was submitted. Check your email for confirmation. The portal owner will email their decision after review.'),back);
+      back.focus();
       form.reset();
     } finally {
       if(form.isConnected) {
@@ -78,18 +89,23 @@ document.querySelector('#open-register').addEventListener('click',async()=>{
   const captchaLabel=form.elements.captcha.closest('label');
   group.append(image,refresh,captchaFeedback);
   captchaLabel.before(group);
-  selfService.append(element('p','Use your preferred username, full name, ten-digit mobile number and email. Accounts with the same name and mobile number cannot register twice.'),form);
+  const requirements=element('p','Enter a username of 3–100 characters, your full name, a 10-digit mobile number and an email address you can access. Use a username and email that are not already in use. The same full name and mobile number can only be registered once.');
+  requirements.className='registration-requirements';
+  selfService.append(form,requirements);
   await newCaptcha();
 });
 document.querySelector('#open-recovery').addEventListener('click',()=>{
-  showSelfService('Reset your password');
+  const back=showSelfService('Reset your password');
   const role=document.body.dataset.portalRole;
   const recovery=editor(['identifier'],{},async body=>{
     const response=await mutate('/api/auth/forgot-password',{identifier:body.identifier,role},'POST');
+    if (!recovery.isConnected) return;
     status.textContent=response.message;
     const reset=editor(['code','password'],{},async values=>{
       await mutate('/api/auth/reset-password',{identifier:body.identifier,role,...values},'POST');
-      selfService.replaceChildren(element('h3','Password reset'),element('p','Sign in above with your new password.'));
+      if (!reset.isConnected) return;
+      selfService.replaceChildren(element('h2','Password reset'),element('p','Return to sign in with your new password.'),back);
+      back.focus();
     });
     reset.elements.password.type='password';reset.elements.password.minLength=12;
     reset.elements.password.autocomplete='new-password';
