@@ -42,6 +42,8 @@ public class SecurityConfiguration {
                 .requestMatchers(HttpMethod.GET, "/api/portal/notices", "/api/portal/academic-bulletins").authenticated()
                 .requestMatchers(HttpMethod.GET, "/api/portal/notices/*/attachment").authenticated()
                 .requestMatchers("/api/staff/portal-notices/**").hasAnyRole("ADMIN","FACULTY")
+                .requestMatchers(HttpMethod.GET, "/api/staff/admission-enquiries").hasAnyRole("ADMIN", "FACULTY")
+                .requestMatchers(HttpMethod.PUT, "/api/staff/admission-enquiries/*").hasAnyRole("ADMIN", "FACULTY")
                 .requestMatchers("/api/staff/announcements/**").hasRole("ADMIN")
                 .requestMatchers("/api/admin/**").hasRole("ADMIN")
                 .requestMatchers("/api/faculty/**").hasRole("FACULTY")

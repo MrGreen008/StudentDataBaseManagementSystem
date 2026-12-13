@@ -54,6 +54,7 @@ class IdentityIntegrationTest {
                     VALUES ('aa9790db-0e5d-4d1f-8487-ff35fb33ad57','Existing notice','Pre-upgrade draft',
                         'ADMIN',CURRENT_TIMESTAMP,'SYSTEM','SYSTEM')
                     """);
+            AdmissionEnquiryHttpChecks.seedExisting(statement);
         }
         org.flywaydb.core.Flyway.configure()
                 .dataSource(System.getenv("R2_TEST_DATABASE_URL"), "postgres",
@@ -173,7 +174,9 @@ class IdentityIntegrationTest {
         assertTrue(totals.body().contains("\"planned\":2"));
         assertTrue(totals.body().contains("\"conducted_days\":0"));
         assertEquals(404, call(browser, "GET", "/api/student/workspace-profile/photo", "", null, null).statusCode());
-        assertEquals(403, call(browser, "GET", "/api/admin/accounts", "", null, null).statusCode());
+        assertEquals(403, call(browser, "GET", AdmissionEnquiryHttpChecks.INBOX, "", null, null).statusCode());
+        assertEquals(403, call(browser, "PUT", AdmissionEnquiryHttpChecks.EXISTING_PATH,
+                "{\"status\":\"RESOLVED\",\"revision\":0}", "application/json", token()).statusCode());
         accounts.permissions(student.id(), new AccountRequests.Permissions("STUDENT", false, false), admin.id());
         assertEquals(401, call(browser, "GET", "/api/auth/me", "", null, null).statusCode());
 
@@ -199,12 +202,6 @@ class IdentityIntegrationTest {
         assertEquals(204, call(browser, "POST", "/api/auth/logout", "", null, csrf).statusCode());
         assertEquals(401, call(browser, "GET", "/api/auth/me", "", null, null).statusCode());
 
-        var publicClient = HttpClient.newHttpClient();
-        String enquiry = "{\"fullName\":\"Synthetic visitor\",\"phoneNumber\":\"9999999999\","
-                + "\"message\":\"Synthetic test enquiry\",\"privacyConsent\":true}";
-        assertEquals(201, call(publicClient, "POST", "/api/public/enquiries", enquiry, "application/json", null).statusCode());
-        assertEquals("PUBLIC", jdbc.queryForObject(
-                "SELECT created_by FROM admission_enquiry ORDER BY created_at DESC LIMIT 1", String.class));
         registrationAndRecovery();
     }
 
@@ -236,6 +233,7 @@ class IdentityIntegrationTest {
         assertEquals(204, call(facultyBrowser, "POST", "/api/auth/login",
                 "username=faculty.one&password=" + facultyPassword + "&portalRole=FACULTY",
                 "application/x-www-form-urlencoded", token(facultyBrowser)).statusCode());
+        AdmissionEnquiryHttpChecks.verify(this::call, browser, token(), facultyBrowser, token(facultyBrowser), jdbc, admin);
         college.save("faculty", java.util.Map.of("code", "f1", "name", "Synthetic faculty",
                 "account_id", teacher.id().toString(), "department_code", "cse", "active", true), admin);
         college.save("courses", java.util.Map.of("code", "cs101", "name", "Synthetic computing",

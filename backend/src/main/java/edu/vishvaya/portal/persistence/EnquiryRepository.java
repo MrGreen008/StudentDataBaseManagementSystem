@@ -7,6 +7,8 @@ import org.springframework.stereotype.Repository;
 import java.security.SecureRandom;
 import java.time.OffsetDateTime;
 import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
 
 @Repository
 public class EnquiryRepository {
@@ -18,6 +20,26 @@ public class EnquiryRepository {
 
     public EnquiryRepository(JdbcTemplate jdbc) {
         this.jdbc = jdbc;
+    }
+
+    public List<Map<String, Object>> list() {
+        return jdbc.queryForList("""
+                SELECT id AS reference, full_name, phone_number, email, programme_of_interest, message,
+                       status, created_at, updated_at, revision
+                FROM admission_enquiry ORDER BY created_at DESC, id DESC
+                """);
+    }
+
+    public boolean updateStatus(String reference, String status, long revision, String actor) {
+        return jdbc.update("""
+                UPDATE admission_enquiry SET status=?, updated_by=?, revision=revision+1
+                WHERE id=? AND revision=?
+                """, status, actor, reference, revision) == 1;
+    }
+
+    public boolean exists(String reference) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM admission_enquiry WHERE id=?)", Boolean.class, reference));
     }
 
     public SavedEnquiry save(EnquiryRequest request) {

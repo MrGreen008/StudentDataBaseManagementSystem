@@ -38,7 +38,7 @@ function fieldLabel(value) {
     canPublish:'Publishing access',account_id:'Account',cohort_code:'Cohort',advisor_account_id:'Class adviser',
     course_kind:'Course format',event_on:'Event date',exam_day:'Exam date',topic_name:'Topic',
     max_score:'Max mark',pass_score:'Pass mark',approval_status:'Approval',
-    published_at:'Published',expires_at:'Expires'};
+    published_at:'Published',expires_at:'Expires',status_label:'Status'};
   return labels[value] || value.replaceAll('_',' ').replace(/([a-z])([A-Z])/g,'$1 $2');
 }
 function displayValue(key, value) {
@@ -68,6 +68,57 @@ function readTableText(label,value) {
   dialog.append(element('h3',label),element('p',value),close);
   document.body.append(dialog);
   dialog.showModal();
+}
+function admissionEnquiriesPanel(content) {
+  const api = '/api/staff/admission-enquiries';
+  const labels = {NEW:'New',IN_REVIEW:'In review',RESOLVED:'Resolved'};
+  const filters = element('div'), details = element('div'), table = element('div');
+  const selection = {};
+  const refresh = academicAction('Refresh enquiries', load);
+  content.append(refresh, filters, details, table);
+
+  async function load() {
+    const rows = await request(api);
+    details.replaceChildren();
+    directoryFilters(filters, rows, [{key:'status', label:'Status', labels}], selection, filtered=>{
+      details.replaceChildren();
+      renderTable(table, filtered.map(row=>({...row, status_label:labels[row.status]})), open, {
+        fields:['reference','created_at','full_name','programme_of_interest','status_label'],
+        actionLabel:'View enquiry',
+        emptyMessage:'No admission enquiries match.'
+      });
+    });
+  }
+
+  function open(row) {
+    const contact = element('dl');
+    const facts = [
+      ['Reference', row.reference], ['Received', displayValue('created_at', row.created_at)],
+      ['Status', row.status_label], ['Phone', row.phone_number], ['Email', row.email],
+      ['Programme of interest', row.programme_of_interest]
+    ];
+    for (const [label, value] of facts) contact.append(element('dt', label), element('dd', value || '—'));
+    const actions = element('div');
+    actions.className = 'academic-toolbar';
+    details.replaceChildren(element('h4', row.full_name), contact,
+      element('h5', 'Message'), element('p', row.message), actions);
+    for (const [next, caption] of [['IN_REVIEW','Mark in review'],['RESOLVED','Mark resolved']]) {
+      if (next === row.status) continue;
+      actions.append(academicAction(caption, async ()=>{
+        await mutate(api + '/' + encodeURIComponent(row.reference), {status:next,revision:row.revision});
+        await load();
+        status.textContent = 'Enquiry marked ' + labels[next].toLowerCase() + '.';
+        refresh.focus();
+      }));
+    }
+    actions.append(academicAction('Close enquiry', ()=>{
+      details.replaceChildren();
+      refresh.focus();
+    }));
+    revealEditor(details);
+    actions.querySelector('button').focus({preventScroll:true});
+  }
+  return load;
 }
 function renderTable(container, rows, choose, {fields, actionLabel = 'Edit', emptyMessage = 'No records yet.',
     paginate = true, adjustable = false, groupBy, groupBeforeColumns = false} = {}) {
