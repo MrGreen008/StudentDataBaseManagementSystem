@@ -388,12 +388,15 @@ async function populateReferences(form, row, type) {
     account_id:'accounts',advisor_account_id:'accounts'};
   for(const [field,resource] of Object.entries(references)) {
     if(!form.elements.namedItem(field)) continue;
+    if(type==='assignments' && field==='offering_code') continue;
     const url=resource==='accounts'?'/api/admin/accounts':'/api/admin/setup/'+resource;
     let rows=await request(url);
     if(resource==='accounts') rows=rows.filter(account=>account.role===(type==='students' && field==='account_id'?'STUDENT':'FACULTY'));
+    if(type==='assignments' && field==='faculty_code') rows=rows.filter(item=>item.active || item.code===row.faculty_code);
     replaceWithSelect(form,field,rows.map(item=>({value:resource==='accounts'?item.id:item.code,
       label:(item.displayName || item.name) + ' · ' + (item.login || item.code)})),row[field],field==='advisor_account_id');
   }
+  if (type==='assignments') await assignmentOfferingChoices(form,row);
   if (form.elements.course_kind) {
     replaceWithSelect(form,'course_kind',Object.entries(studentCourseKinds).map(([value,label])=>({value,label})),row.course_kind,true);
   }
@@ -401,6 +404,39 @@ async function populateReferences(form, row, type) {
     form.elements.semester_number.min='1';
     form.elements.semester_number.max='12';
   }
+}
+async function assignmentOfferingChoices(form,row) {
+  const prefix='/api/admin/setup/';
+  const [offerings,courses,departments,cohorts,terms]=await Promise.all(
+    ['offerings','courses','departments','cohorts','terms'].map(type=>request(prefix+type)));
+  const byCode=items=>new Map(items.map(item=>[item.code,item]));
+  const subjects=byCode(courses), groups=byCode(cohorts), periods=byCode(terms);
+  const filter=element('select');
+  const label=element('label','Course department');
+  const all=element('option','All departments');
+  all.value='';
+  filter.append(all);
+  for (const department of departments) {
+    const option=element('option',department.name);
+    option.value=department.code;
+    filter.append(option);
+  }
+  const field=form.elements.offering_code.closest('label');
+  field.firstChild.textContent='Subject, cohort and term';
+  label.append(filter);
+  field.before(label);
+  const original=offerings.find(item=>item.code===row.offering_code);
+  filter.value=subjects.get(original?.course_code)?.department_code || '';
+  function update(selected) {
+    const choices=offerings.filter(item=>(!filter.value || subjects.get(item.course_code)?.department_code===filter.value)
+      && (item.code===row.offering_code || (item.active && subjects.get(item.course_code)?.active
+        && groups.get(item.cohort_code)?.active && periods.get(item.term_code)?.active)))
+      .map(item=>({value:item.code,label:[subjects.get(item.course_code)?.name,groups.get(item.cohort_code)?.name,
+        periods.get(item.term_code)?.name,item.code].filter(Boolean).join(' · ')}));
+    replaceWithSelect(form,'offering_code',choices,selected);
+  }
+  filter.addEventListener('change',()=>update(''));
+  update(row.offering_code);
 }
 async function overviewPanel(container, account, existing) {
   const section=existing || element('section'); section.className='overview-panel';

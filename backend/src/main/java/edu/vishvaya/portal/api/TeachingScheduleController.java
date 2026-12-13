@@ -48,14 +48,14 @@ public class TeachingScheduleController {
         return schedules.attendanceSummary(principal.id());
     }
 
-    @PutMapping("/api/faculty/academic/sessions/{id}/attendance-confirmation")
+    @PutMapping({"/api/admin/academic/sessions/{id}/attendance-confirmation", "/api/faculty/academic/sessions/{id}/attendance-confirmation"})
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void confirmAttendance(@PathVariable UUID id, @Valid @RequestBody AttendanceConfirmation input,
                                   @AuthenticationPrincipal AccountPrincipal principal) {
         schedules.confirmAttendance(id, input.revision(), principal);
     }
 
-    @PutMapping("/api/faculty/academic/sessions/{id}/marks/{student}")
+    @PutMapping({"/api/admin/academic/sessions/{id}/marks/{student}", "/api/faculty/academic/sessions/{id}/marks/{student}"})
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void liveMark(@PathVariable UUID id, @PathVariable UUID student, @Valid @RequestBody LiveMark input,
                          @AuthenticationPrincipal AccountPrincipal principal) {

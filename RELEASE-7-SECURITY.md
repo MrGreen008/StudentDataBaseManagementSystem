@@ -45,6 +45,9 @@ The application passed the checks above in the local demo environment. Deploymen
 
 ## Portal workflow audit
 
+- The admin student and faculty directories reuse the administrator-only account and college setup APIs. Faculty enrollment reads and writes require an active assignment to the offering. The student must also be in the offering's cohort. Enrollment removal and date changes preserve recorded attendance, and enrollment removal preserves exam results.
+- Administrators can use the register controls for any class. Faculty register actions still require assignment to the dated class. Confirmation, correction reasons and archive rules apply to both roles. Direct staff punches require an administrator, a reason, and a different target account.
+
 - Administrators can open attendance discrepancies and view live, finalized, and archived class registers. Faculty reach the same confirmation and marking controls from Timetable and Student Attendance. Existing instructor assignment checks determine who can read or mark faculty registers.
 - An administrator or assigned faculty reviewer can close an obsolete discrepancy with a rejection reason after the mark has been corrected elsewhere. Accepting a correction still requires the original mark revision. Archived terms reject new discrepancies and dated-class edits.
 - Notice edits and PDF attachments now save together. A failed attachment validation cannot publish a new notice or change an existing one. Faculty submissions still require cohort assignment and administrator approval.
