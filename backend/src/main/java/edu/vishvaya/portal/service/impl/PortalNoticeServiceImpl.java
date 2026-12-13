@@ -2,11 +2,13 @@ package edu.vishvaya.portal.service.impl;
 
 import edu.vishvaya.portal.api.PortalNoticeRequest;
 import edu.vishvaya.portal.persistence.*;
+import edu.vishvaya.portal.service.PortalDocumentService;
 import edu.vishvaya.portal.service.PortalNoticeService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.http.HttpStatus;
+import org.springframework.web.multipart.MultipartFile;
 import java.util.*;
 
 @Service
@@ -27,6 +29,15 @@ public class PortalNoticeServiceImpl implements PortalNoticeService {
 
     @Override @Transactional
     public void save(UUID id, PortalNoticeRequest notice, UUID actor) {
+        save(id,notice,actor,null);
+    }
+
+    @Override @Transactional
+    public void saveWithAttachment(UUID id, PortalNoticeRequest notice, MultipartFile file, UUID actor) {
+        save(id,notice,actor,PortalDocumentService.readPdf(file));
+    }
+
+    private void save(UUID id, PortalNoticeRequest notice, UUID actor, PortalDocumentService.Document document) {
         notices.lockIdentity();
         var account = accounts.byId(actor).orElseThrow();
         boolean admin = account.role().equals("ADMIN");
@@ -44,6 +55,7 @@ public class PortalNoticeServiceImpl implements PortalNoticeService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Select an account with the target role.");
         }
         notices.save(id, notice, actor);
+        if (document != null) notices.attach(id,document.name(),document.bytes(),actor,admin);
         notices.reviewState(id, admin?"APPROVED":notice.published()?"PENDING":"DRAFT",
                 admin && notice.published(),actor);
     }

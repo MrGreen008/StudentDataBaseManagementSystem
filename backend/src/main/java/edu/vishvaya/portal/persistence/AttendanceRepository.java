@@ -148,7 +148,7 @@ public class AttendanceRepository {
 
     public Optional<Map<String, Object>> mark(UUID session, UUID student) {
         return jdbc.queryForList("""
-                SELECT mark,revision FROM attendance_mark WHERE session_id=? AND student_id=?
+                SELECT mark,revision FROM attendance_records WHERE session_id=? AND student_id=?
                 """, session, student).stream().findFirst();
     }
 
