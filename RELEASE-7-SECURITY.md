@@ -30,6 +30,12 @@ Reviewed on 5 December 2026 against the local `dev` checkout. The scope covers t
 
 The application passed the checks above in the local demo environment. Deployment security and integration behavior still require QA in the intended environment.
 
+## Teaching requests follow-up
+
+- Faculty requests and history are scoped to the signed-in faculty account. Only administrators can list the review queue and decide requests. Request writes keep browser-session CSRF protection and recheck the actor's account and security version inside the transaction.
+- Approval creates the teaching assignment and records the decision in one transaction. A pending request grants no class access. Existing owner-only staff account approval continues through **Access requests**.
+- The disposable PostgreSQL HTTP suite covers V16, the faculty/admin role boundary, missing CSRF tokens, duplicate submissions, decline and resubmission, approval, and recurring class generation using the approved assignment.
+
 ## Deployment checks
 
 - Verify HTTPS, cookie behavior, proxy headers, rate limiting, mail delivery, and staff device integration in the intended QA environment. Authentication throttling is per process and uses the direct peer address.

@@ -80,6 +80,64 @@ function academicPanels(dashboard, account) {
   academicSection(dashboard,'Staff availability',content=>staffAvailabilityPanel(content,account));
   academicSection(dashboard,'Academic bulletins',studentBulletinPanel);
 }
+function teachingRequestsPanel(content, admin) {
+  const api = '/api/' + (admin ? 'admin' : 'faculty') + '/teaching-requests';
+  const area = element('div'), history = element('div');
+  if (admin) content.append(element('p','Approve a request to create a teaching assignment. For direct assignments, use College setup → Teaching assignments.'));
+  content.append(area, history);
+
+  async function load() {
+    const [rows, choices] = await Promise.all([request(api), admin ? [] : request(api + '/choices')]);
+    area.replaceChildren();
+    if (!admin) showRequestForm(choices);
+    const labels = {PENDING:'Pending',APPROVED:'Approved',DECLINED:'Declined'};
+    renderTable(history, rows.map(row=>({...row,status:labels[row.status]})), admin ? review : null, {
+      fields:[...(admin ? ['faculty'] : []),'department','course','cohort','term','status'],
+      actionLabel:row=>row.status==='Pending' ? 'Review' : null,
+      emptyMessage:'No teaching requests yet.', paginate:true
+    });
+  }
+
+  function showRequestForm(choices) {
+    if (!choices.length) {
+      area.append(element('p','There are no available course offerings to request.'));
+      return;
+    }
+    const form = editor(['department','offering_code'], {}, async values=>{
+      await mutate(api, {offeringCode:values.offering_code}, 'POST');
+      await load();
+    });
+    const departments = new Map(choices.map(row=>[row.department_code,row.department]));
+    replaceWithSelect(form, 'department', [...departments].map(([code,name])=>academicOption(code,name)));
+    form.elements.offering_code.closest('label').firstChild.textContent = 'Subject, cohort and term';
+    const updateOfferings = ()=>{
+      const department = form.elements.department.value;
+      replaceWithSelect(form, 'offering_code', choices.filter(row=>row.department_code===department)
+        .map(row=>academicOption(row.code,[row.course,row.cohort,row.term,row.code].join(' · '))));
+      form.querySelector('button').disabled = !department;
+    };
+    form.elements.department.addEventListener('change',updateOfferings);
+    updateOfferings();
+    form.querySelector('button').textContent = 'Request assignment';
+    area.append(element('h4','Request a teaching assignment'),form);
+  }
+
+  function review(row) {
+    async function decide(approve) {
+      if (!window.confirm((approve ? 'Approve' : 'Decline') + ' this teaching request?')) return;
+      await mutate(api + '/' + row.id, {approve});
+      await load();
+      status.textContent = approve ? 'Teaching assignment approved.' : 'Teaching request declined.';
+    }
+    area.replaceChildren(element('h4',row.faculty + ' · ' + row.course),
+      element('p',[row.department,row.cohort,row.term,row.offering_code].join(' · ')),
+      academicAction('Approve assignment',()=>decide(true)),
+      academicAction('Decline request',()=>decide(false)),
+      academicAction('Close',()=>area.replaceChildren()));
+    revealEditor(area);
+  }
+  return load;
+}
 function enrollmentPanel(content, api, admin) {
   const area = element('div'), table = element('div');
   if (admin) content.append(academicAction('Enroll a student', () => edit()));
@@ -298,7 +356,8 @@ function liveRegister(area,register,url,complete) {
 function weeklySlotsPanel(content,api,selection={}) {
   const weekdays=['Monday','Tuesday','Wednesday','Thursday','Friday'];
   const formArea=element('div'), table=element('div'), filters=element('div');
-  content.append(academicAction('Add recurring slot',()=>edit()),filters,formArea,table);
+  content.append(element('p','Publish a semester timetable by saving active weekly slots. Assigned faculty and enrolled students see the generated classes in their timetables.'),
+    academicAction('Add recurring slot',()=>edit()),filters,formArea,table);
   async function load() {
     const slots=await request(api+'/weekly-slots');
     formArea.replaceChildren();
@@ -322,6 +381,11 @@ function weeklySlotsPanel(content,api,selection={}) {
         await load();
       });
     const id=row.id || crypto.randomUUID();
+    form.elements.active.closest('label').firstChild.textContent = 'Publish recurring slot';
+    const save = form.querySelector('button');
+    const updateSaveLabel = ()=>{save.textContent = form.elements.active.checked ? 'Save and publish' : 'Save inactive slot';};
+    form.elements.active.addEventListener('change',updateSaveLabel);
+    updateSaveLabel();
     replaceWithSelect(form,'assignment',choices.filter(item=>item.semester_number).map(item=>academicOption(
       item.offering_code+'/'+item.instructor_id,
       item.course+' · Semester '+item.semester_number+' · '+item.cohort_code+' · '+item.instructor)),
