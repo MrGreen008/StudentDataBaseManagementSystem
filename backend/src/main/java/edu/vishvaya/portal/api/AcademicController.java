@@ -22,16 +22,28 @@ public class AcademicController {
         this.academic = academic;
     }
 
-    @GetMapping({"/api/admin/academic/enrollments", "/api/student/academic/enrollments"})
+    @GetMapping({"/api/admin/academic/enrollments", "/api/faculty/academic/enrollments", "/api/student/academic/enrollments"})
     public List<Map<String, Object>> enrollments(@AuthenticationPrincipal AccountPrincipal principal) {
         return academic.enrollments(principal);
     }
 
-    @PutMapping("/api/admin/academic/enrollments/{offering}/{student}")
+    @GetMapping({"/api/admin/academic/enrollment-choices", "/api/faculty/academic/enrollment-choices"})
+    public List<Map<String, Object>> enrollmentChoices(@AuthenticationPrincipal AccountPrincipal principal) {
+        return academic.enrollmentChoices(principal);
+    }
+
+    @PutMapping({"/api/admin/academic/enrollments/{offering}/{student}", "/api/faculty/academic/enrollments/{offering}/{student}"})
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void enroll(@PathVariable String offering, @PathVariable UUID student, @Valid @RequestBody Enrollment input,
                        @AuthenticationPrincipal AccountPrincipal principal) {
         academic.enroll(offering, student, input, principal);
+    }
+
+    @DeleteMapping({"/api/admin/academic/enrollments/{offering}/{student}", "/api/faculty/academic/enrollments/{offering}/{student}"})
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void removeEnrollment(@PathVariable String offering, @PathVariable UUID student,
+                                 @Valid @RequestBody Revision input, @AuthenticationPrincipal AccountPrincipal principal) {
+        academic.removeEnrollment(offering, student, input.revision(), principal);
     }
 
     @GetMapping("/api/admin/academic/teaching-choices")
@@ -64,7 +76,7 @@ public class AcademicController {
         return academic.roster(id, principal);
     }
 
-    @PutMapping("/api/faculty/academic/sessions/{id}/register")
+    @PutMapping({"/api/admin/academic/sessions/{id}/register", "/api/faculty/academic/sessions/{id}/register"})
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void submit(@PathVariable UUID id, @Valid @RequestBody Register input,
                        @AuthenticationPrincipal AccountPrincipal principal) {

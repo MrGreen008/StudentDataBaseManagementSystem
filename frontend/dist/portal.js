@@ -223,8 +223,14 @@ async function loadDashboard(account) {
   if (account.role === 'STUDENT') await studentOverview(dashboard, account);
   else await overviewPanel(dashboard, account);
   if (account.role === 'ADMIN') {
-    await collegeTools(dashboard);
-    academicSection(dashboard,'Teaching requests',content=>teachingRequestsPanel(content,true));
+    const openCollegeSetup = await collegeTools(dashboard);
+    academicSection(dashboard,'Teaching requests',content=>teachingRequestsPanel(content,true,openCollegeSetup));
+    academicSection(dashboard,'Students',content=>portalSubpanels(content,{
+      'All students':panel=>academicPeoplePanel(panel,'STUDENT',false),
+      'Unassigned students':panel=>academicPeoplePanel(panel,'STUDENT',true),
+      'Course enrollments':panel=>enrollmentPanel(panel,'/api/admin/academic',true)
+    }));
+    academicSection(dashboard,'Faculty directory',content=>academicPeoplePanel(content,'FACULTY',false));
     academicSection(dashboard,'Accounts',content=>portalSubpanels(content,{
       'Account directory':panel=>accountTools(panel,account),
       'Course enrollments':panel=>enrollmentPanel(panel,'/api/admin/academic',true)
@@ -237,6 +243,7 @@ async function loadDashboard(account) {
     academicSection(dashboard,'My profile',facultyProfilePanel);
     academicSection(dashboard,'My Teaching',facultyTeachingPanel);
     academicSection(dashboard,'Teaching requests',content=>teachingRequestsPanel(content,false));
+    academicSection(dashboard,'Course enrollments',content=>enrollmentPanel(content,'/api/faculty/academic',true));
   }
   if (account.role === 'ADMIN') await noticeTools(dashboard);
   if (account.role === 'ADMIN' || account.role === 'FACULTY') {
@@ -253,6 +260,7 @@ async function loadDashboard(account) {
     const sectionIcons = {
       Overview:'speedometer2', 'My profile':'person-circle', 'My academic profile':'mortarboard',
       'My Teaching':'easel2', 'Teaching requests':'person-plus', 'College setup':'building-gear', Accounts:'people',
+      Students:'mortarboard', 'Faculty directory':'people', 'Course enrollments':'journal-check',
       'Access requests':'person-check', 'Admission Enquiries':'inbox', 'Public announcements':'megaphone', 'Portal notices':'bell',
       Timetable:'calendar-week', Attendance:'calendar-check', 'Student Attendance':'calendar-check',
       'Staff availability':'clock', 'Faculty availability':'clock', 'Academic bulletin':'journal-text',
@@ -328,6 +336,18 @@ async function collegeTools(container) {
       });
       await populateReferences(form, row, type);
       if (select.value !== type) return;
+      if (type === 'assignments' && !row.code) {
+        form.elements.code.value = 'A' + crypto.randomUUID().replaceAll('-','').slice(0,19);
+        for (const field of ['code','name']) form.elements[field].closest('label').hidden = true;
+        form.elements.name.value = 'Teaching assignment';
+        form.addEventListener('change',()=>{
+          const faculty = form.elements.faculty_code.selectedOptions[0]?.textContent;
+          const offering = form.elements.offering_code.selectedOptions[0]?.textContent;
+          if (form.elements.faculty_code.value && form.elements.offering_code.value) {
+            form.elements.name.value = (faculty + ' · ' + offering).slice(0,140);
+          }
+        });
+      }
       if (row.code) form.querySelector('[name=code]').readOnly = true;
       formArea.replaceChildren(heading, form);
       formArea.hidden = false;
@@ -348,6 +368,11 @@ async function collegeTools(container) {
   container.append(section);
   section.refresh=load;
   await load();
+  return type=>{
+    select.value = type;
+    const navigation = [...container.querySelectorAll('.portal-navigation button')];
+    navigation.find(button=>button.getAttribute('aria-controls')===section.id)?.click();
+  };
 }
 function accountTools(container,actor) {
   const filters = element('div');

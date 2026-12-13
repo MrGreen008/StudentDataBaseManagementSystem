@@ -81,10 +81,17 @@ function academicPanels(dashboard, account) {
   academicSection(dashboard,'Staff availability',content=>staffAvailabilityPanel(content,account));
   academicSection(dashboard,'Academic bulletins',studentBulletinPanel);
 }
-function teachingRequestsPanel(content, admin) {
+function teachingRequestsPanel(content, admin, openCollegeSetup) {
   const api = '/api/' + (admin ? 'admin' : 'faculty') + '/teaching-requests';
   const area = element('div'), history = element('div');
-  if (admin) content.append(element('p','Approve a request to create a teaching assignment. For direct assignments, use College setup → Teaching assignments.'));
+  if (admin) {
+    const actions = element('div');
+    actions.className = 'academic-toolbar';
+    actions.append(academicAction('Manage teaching assignments',()=>openCollegeSetup('assignments')),
+      academicAction('Manage faculty departments',()=>openCollegeSetup('faculty')),
+      academicAction('Manage course offerings',()=>openCollegeSetup('offerings')));
+    content.append(actions);
+  }
   content.append(area, history);
 
   async function load() {
@@ -101,7 +108,8 @@ function teachingRequestsPanel(content, admin) {
 
   function showRequestForm(choices) {
     if (!choices.length) {
-      area.append(element('p','There are no available course offerings to request.'));
+      area.append(element('h4','Request a teaching assignment'),
+        element('p','No offerings are available to request. Ask an administrator to check that your subject has an active course offering in a current or upcoming term. Pending requests and existing assignments are excluded.'));
       return;
     }
     const form = editor(['department','offering_code'], {}, async values=>{
@@ -153,34 +161,103 @@ function enrollmentPanel(content, api, admin) {
     });
   }
   async function edit(row = {}) {
-    const [students, offerings, terms] = await Promise.all([
-      request('/api/admin/setup/students'), request('/api/admin/setup/offerings'), request('/api/admin/setup/terms')
-    ]);
+    const options = await request(api + '/enrollment-choices');
+    if (!options.length && !row.student_id) {
+      area.replaceChildren(element('p','No eligible students and course offerings are available. A student needs an active cohort and the course needs an active offering for that cohort.'));
+      return;
+    }
     const form = academicEditor(area, row.student_id ? 'Edit enrollment' : 'New enrollment',
       ['student_id', 'offering_code', 'starts_on', 'ends_on'], row, async values => {
         const url = api + '/enrollments/' + encodeURIComponent(values.offering_code) + '/' + values.student_id;
         await mutate(url, {startsOn: values.starts_on, endsOn: values.ends_on, revision: row.revision ?? null});
         await load();
       });
-    replaceWithSelect(form, 'student_id', students.filter(item => item.active)
-      .map(item => academicOption(item.account_id, item.name + ' · ' + item.cohort_code)), row.student_id);
+    const students = [...new Map(options.map(item=>[item.student_id,item])).values()];
+    replaceWithSelect(form, 'student_id', students
+      .map(item => academicOption(item.student_id, item.student + ' · ' + item.department + ' · ' + item.cohort_code)), row.student_id);
     function setOfferings() {
-      const student = students.find(item => item.account_id === form.elements.student_id.value);
-      const choices = offerings.filter(item => item.active && item.cohort_code === student?.cohort_code
-          && terms.some(term => term.active && item.term_code === term.code))
-        .map(item => academicOption(item.code, item.name + ' · ' + item.term_code));
+      const offerings = options.filter(item=>item.student_id===form.elements.student_id.value);
+      const choices = offerings.map(item=>academicOption(item.offering_code,item.course + ' · ' + item.term));
       replaceWithSelect(form, 'offering_code', choices, row.offering_code);
       form.elements.offering_code.addEventListener('change', () => {
-        const offering = offerings.find(item => item.code === form.elements.offering_code.value);
-        const term = terms.find(item => item.code === offering?.term_code);
-        form.elements.starts_on.value = term?.starts_on?.slice(0, 10) || '';
-        form.elements.ends_on.value = term?.ends_on?.slice(0, 10) || '';
+        const offering = offerings.find(item => item.offering_code === form.elements.offering_code.value);
+        form.elements.starts_on.value = offering?.starts_on || '';
+        form.elements.ends_on.value = offering?.ends_on || '';
       });
     }
     form.elements.student_id.addEventListener('change', setOfferings);
     setOfferings();
     if (row.student_id) {
       for (const field of ['student_id', 'offering_code']) form.elements[field].disabled = true;
+      area.append(academicAction('Remove enrollment',async()=>{
+        if (!window.confirm('Remove this subject enrollment? Recorded attendance and results prevent removal.')) return;
+        await mutate(api+'/enrollments/'+encodeURIComponent(row.offering_code)+'/'+row.student_id,
+          {revision:row.revision},'DELETE');
+        await load();
+      }));
+    }
+    revealEditor(area);
+  }
+  return load;
+}
+
+function academicPeoplePanel(content,role,unassignedOnly) {
+  const student = role === 'STUDENT';
+  const type = student ? 'students' : 'faculty';
+  const prefix = '/api/admin/setup/';
+  const filters = element('div'), area = element('div'), table = element('div');
+  const selection = {};
+  if (student) content.append(element('p','Create students under Accounts. Assign each student to a department and cohort here before enrolling them in subjects.'));
+  content.append(filters,area,table);
+  let departments, cohorts, programs;
+  async function load() {
+    const [accounts,profiles,departmentRows,cohortRows,programRows] = await Promise.all([
+      request('/api/admin/accounts'),request(prefix+type),request(prefix+'departments'),
+      student ? request(prefix+'cohorts') : [],student ? request(prefix+'programs') : []
+    ]);
+    departments = new Map(departmentRows.map(row=>[row.code,row]));
+    cohorts = new Map(cohortRows.map(row=>[row.code,row]));
+    programs = new Map(programRows.map(row=>[row.code,row]));
+    const byAccount = new Map(profiles.map(row=>[row.account_id,row]));
+    const rows = accounts.filter(account=>account.role===role).map(account=>{
+      const profile = byAccount.get(account.id);
+      const cohort = cohorts.get(profile?.cohort_code);
+      const departmentCode = student ? programs.get(cohort?.program_code)?.department_code : profile?.department_code;
+      return {...account,profile,departmentCode,department:departments.get(departmentCode)?.name || 'Unassigned',
+        cohort:cohort?.name,profile_status:profile ? (profile.active ? 'Active' : 'Inactive') : 'Unassigned'};
+    });
+    area.replaceChildren();
+    directoryFilters(filters,rows.filter(row=>!unassignedOnly || !row.profile?.active),
+      [{key:'department',label:'Department'}],selection,visible=>renderTable(table,visible,edit,{
+        fields:['displayName','login','department',...(student ? ['cohort'] : []),'profile_status','enabled'],
+        actionLabel:row=>row.profile ? 'Manage placement' : 'Assign department',
+        emptyMessage:unassignedOnly ? 'No unassigned or inactive student profiles.' : 'No accounts match.'
+      }));
+  }
+  function edit(row) {
+    const profile = row.profile || {};
+    const form = academicEditor(area,row.displayName,
+      ['department_code',...(student ? ['cohort_code','enrollment_number'] : []),'active'],
+      {...profile,department_code:row.departmentCode},async values=>{
+        const {department_code, ...studentValues} = values;
+        await mutate(prefix+type,{code:profile.code || 'P'+row.id.replaceAll('-','').slice(0,19),
+          name:profile.name || row.displayName,account_id:row.id,
+          ...(student ? studentValues : values)});
+        await load();
+      });
+    replaceWithSelect(form,'department_code',[...departments.values()].map(item=>academicOption(item.code,item.name)),row.departmentCode);
+    if (student) {
+      const update = selected=>replaceWithSelect(form,'cohort_code',[...cohorts.values()]
+        .filter(item=>item.active && programs.get(item.program_code)?.active
+          && programs.get(item.program_code)?.department_code===form.elements.department_code.value)
+        .map(item=>academicOption(item.code,item.name)),selected);
+      form.elements.department_code.addEventListener('change',()=>update(''));
+      update(profile.cohort_code);
+      if (row.enabled) area.append(academicAction('Deactivate student sign-in',async()=>{
+        if (!window.confirm('Disable this student’s sign-in? Their academic history will be kept.')) return;
+        await mutate('/api/admin/accounts/'+row.id+'/permissions',{role:'STUDENT',enabled:false,canPublish:false});
+        await load();
+      }));
     }
     revealEditor(area);
   }
@@ -224,7 +301,7 @@ function timetablePanel(content, api, role) {
       fields: ['course', 'cohort_code', 'starts', 'ends', 'room', 'instructor', 'attendance',
         'faculty_availability'],groupBy:row=>row.calendar_day,
       actionLabel: row => canEdit(row) ? (row.state==='CANCELLED'?'Reschedule':'Edit')
-        : row.state === 'CANCELLED' ? null : admin || row.archived ? 'View register' : 'Open register',
+        : row.state === 'CANCELLED' ? null : row.archived ? 'View register' : 'Open register',
       emptyMessage: 'No classes scheduled for this week.',adjustable:admin
     });
   }
@@ -258,7 +335,7 @@ function timetablePanel(content, api, role) {
       input.closest('label').firstChild.textContent = (key === 'start_time' ? 'Starts' : 'Ends') + ' (IST)';
     }
     if (row.state === 'SCHEDULED') {
-      area.append(academicAction('View register', () => register(row)),cancelClass(row));
+      area.append(academicAction('Open register', () => register(row)),cancelClass(row));
     }
     revealEditor(area);
   }
@@ -273,28 +350,15 @@ function timetablePanel(content, api, role) {
   async function register(row) {
     const url = api + '/sessions/' + row.id + '/register';
     const record = await request(url);
-    if (faculty) {
+    if (admin || faculty) {
       const close = academicAction('Close register', () => area.replaceChildren());
       showFacultyClassRegister(area,row,record,url,()=>register(row),()=>{});
+      if (admin && record.state === 'SCHEDULED' && !record.archived && !record.students.some(student=>student.mark)) {
+        area.append(cancelClass({...row,revision:record.revision}));
+      }
       area.append(close);
       revealEditor(area);
-      return;
     }
-    area.replaceChildren(element('h4', row.course + ' register'), element('p', campusLabel(row.starts_at)));
-    const close = academicAction('Close register', () => area.replaceChildren());
-    if (record.state === 'CANCELLED') {
-      area.append(element('p', 'This class has been cancelled.'));
-    } else if (record.students.length) {
-      const result = area.appendChild(element('div'));
-      renderTable(result, record.students, null, {fields: ['student', 'enrollment_number', 'mark']});
-    } else {
-      area.append(element('p', 'No students on this register.'));
-    }
-    if (record.state === 'SCHEDULED' && !record.archived && !record.students.some(student=>student.mark)) {
-      area.append(cancelClass({...row,revision:record.revision}));
-    }
-    area.append(close);
-    revealEditor(area);
   }
   return load;
 }

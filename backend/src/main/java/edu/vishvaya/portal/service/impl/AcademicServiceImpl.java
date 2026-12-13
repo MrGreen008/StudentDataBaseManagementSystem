@@ -36,17 +36,36 @@ public class AcademicServiceImpl implements AcademicService {
 
     @Override
     public List<Map<String, Object>> enrollments(AccountPrincipal principal) {
-        return academic.enrollments(principal.role().equals("STUDENT") ? principal.id() : null);
+        return academic.enrollments(principal.role().equals("STUDENT") ? principal.id() : null,
+                principal.role().equals("FACULTY") ? principal.id() : null);
+    }
+
+    @Override
+    public List<Map<String, Object>> enrollmentChoices(AccountPrincipal principal) {
+        return academic.enrollmentChoices(principal.role().equals("FACULTY") ? principal.id() : null);
     }
 
     @Override
     @Transactional
     public void enroll(String offering, UUID student, Enrollment input, AccountPrincipal principal) {
         lock(principal);
+        if (principal.role().equals("FACULTY") && !academic.assignedOffering(offering, principal.id())) throw missing();
         if (input.endsOn().isBefore(input.startsOn()) || !academic.eligibleEnrollment(offering, student, input)) {
             throw badRequest("Select an active student and offering in the same cohort, with dates within the term.");
         }
-        if (!academic.saveEnrollment(offering, student, input, principal.id().toString())) throw stale();
+        if (!academic.saveEnrollment(offering, student, input, principal.id().toString())) {
+            throw conflict("The enrollment already exists, changed, or its dates exclude recorded attendance.");
+        }
+    }
+
+    @Override
+    @Transactional
+    public void removeEnrollment(String offering, UUID student, long revision, AccountPrincipal principal) {
+        lock(principal);
+        if (principal.role().equals("FACULTY") && !academic.assignedOffering(offering, principal.id())) throw missing();
+        if (!academic.removeEnrollment(offering, student, revision)) {
+            throw conflict("This enrollment changed, is archived, or has recorded marks or results. Refresh or edit the enrollment dates instead.");
+        }
     }
 
     @Override
