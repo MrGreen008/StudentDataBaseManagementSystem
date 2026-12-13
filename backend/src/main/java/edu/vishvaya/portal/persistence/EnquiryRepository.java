@@ -9,6 +9,7 @@ import java.time.OffsetDateTime;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 @Repository
 public class EnquiryRepository {
@@ -40,6 +41,35 @@ public class EnquiryRepository {
     public boolean exists(String reference) {
         return Boolean.TRUE.equals(jdbc.queryForObject(
                 "SELECT EXISTS (SELECT 1 FROM admission_enquiry WHERE id=?)", Boolean.class, reference));
+    }
+
+    public List<Map<String, Object>> replies(String reference) {
+        return jdbc.queryForList("""
+                SELECT r.message, r.attachment_name, r.delivery_status, r.created_at, r.sent_at,
+                       a.display_name AS author
+                FROM admission_enquiry_reply r LEFT JOIN portal_account a ON a.id::text=r.created_by
+                WHERE r.enquiry_reference=? ORDER BY r.created_at DESC,r.id DESC
+                """, reference);
+    }
+
+    public String recipient(String reference) {
+        return jdbc.query("SELECT COALESCE(email,'') FROM admission_enquiry WHERE id=?",
+                (rs, row) -> rs.getString(1), reference).stream().findFirst().orElse(null);
+    }
+
+    public boolean startReply(String reference, UUID id, String message, String attachmentName, String actor) {
+        return jdbc.update("""
+                INSERT INTO admission_enquiry_reply
+                    (id, enquiry_reference, message, attachment_name, delivery_status, created_by, updated_by)
+                VALUES (?,?,?,?, 'UNCONFIRMED',?,?) ON CONFLICT (id) DO NOTHING
+                """, id, reference, message, attachmentName, actor, actor) == 1;
+    }
+
+    public void markReplySent(UUID id, String actor) {
+        jdbc.update("""
+                UPDATE admission_enquiry_reply SET delivery_status='SENT', sent_at=CURRENT_TIMESTAMP, updated_by=?
+                WHERE id=?
+                """, actor, id);
     }
 
     public SavedEnquiry save(EnquiryRequest request) {

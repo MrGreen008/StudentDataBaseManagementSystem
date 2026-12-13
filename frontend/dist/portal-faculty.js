@@ -259,38 +259,11 @@ function facultyAttendancePanel(content) {
     if (sequence!==registerRequest || !area.isConnected) return;
     data.roster=data.roster.filter(row=>row.session_id!==session.id)
       .concat(record.students.map(row=>({...row,session_id:session.id})));
-    const header=element('div'), roster=element('div');
-    header.className='academic-toolbar';
     const reload=()=>openRegister(session,area);
-    header.append(element('p',campusLabel(session.starts_at)+' · '+session.room),academicAction('Refresh register',reload));
-    area.replaceChildren(header,roster);
-    if (!record.archived && record.started && record.state==='SCHEDULED' && !record.confirmed && record.students.length) {
-      const feedback=element('p');
-      feedback.setAttribute('role','status');
-      const confirmation=academicAction('Confirm class took place',async()=>{
-        confirmation.disabled=true;
-        feedback.textContent='';
-        try {
-          await mutate(url.replace(/\/register$/,'/attendance-confirmation'),{revision:record.revision});
-          await reload();
-        } catch(error) {
-          feedback.textContent=error.message;
-          confirmation.disabled=false;
-        }
-      });
-      const controls=element('div');
-      controls.className='academic-toolbar';
-      controls.append(confirmation,feedback);
-      roster.before(controls);
-    }
-    if (!record.students.length) {
-      roster.append(element('p','No students on this register.'));
-    } else {
-      facultyRegister(roster,record,url,session.ends_at,reload,studentRow=>{
-        const mark=data.roster.find(row=>row.session_id===session.id && row.student_id===studentRow.student_id);
-        if(mark) mark.mark=studentRow.mark;
-      });
-    }
+    showFacultyClassRegister(area,session,record,url,reload,studentRow=>{
+      const mark=data.roster.find(row=>row.session_id===session.id && row.student_id===studentRow.student_id);
+      if(mark) mark.mark=studentRow.mark;
+    });
     if (!record.archived && record.state==='SCHEDULED') {
       const start=Date.parse(session.starts_at), end=Date.parse(session.ends_at);
       const now=Date.now(), refreshAt=!record.started?start+1000:end+12000;
@@ -304,6 +277,37 @@ function facultyAttendancePanel(content) {
         },delay);
       }
     }
+  }
+}
+
+function showFacultyClassRegister(area,session,record,url,reload,onMark) {
+  const header=element('div'), roster=element('div');
+  header.className='academic-toolbar';
+  header.append(element('p',campusLabel(session.starts_at)+' · '+session.room),academicAction('Refresh register',reload));
+  area.replaceChildren(header,roster);
+  if (!record.archived && record.started && record.state==='SCHEDULED' && !record.confirmed && record.students.length) {
+    const feedback=element('p');
+    feedback.setAttribute('role','status');
+    const confirmation=academicAction('Confirm class took place',async()=>{
+      confirmation.disabled=true;
+      feedback.textContent='';
+      try {
+        await mutate(url.replace(/\/register$/,'/attendance-confirmation'),{revision:record.revision});
+        await reload();
+      } catch(error) {
+        feedback.textContent=error.message;
+        confirmation.disabled=false;
+      }
+    });
+    const controls=element('div');
+    controls.className='academic-toolbar';
+    controls.append(confirmation,feedback);
+    roster.before(controls);
+  }
+  if (!record.students.length) {
+    roster.append(element('p','No students on this register.'));
+  } else {
+    facultyRegister(roster,record,url,session.ends_at,reload,onMark);
   }
 }
 

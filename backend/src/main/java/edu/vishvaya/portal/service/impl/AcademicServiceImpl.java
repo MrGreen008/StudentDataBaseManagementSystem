@@ -65,6 +65,7 @@ public class AcademicServiceImpl implements AcademicService {
     @Transactional
     public void schedule(UUID id, Session input, AccountPrincipal principal) {
         lock(principal);
+        if (input.revision() != null && academic.termClosed(id)) throw conflict("This term's attendance is archived.");
         if (!input.endsAt().isAfter(input.startsAt())) throw badRequest("End time must be after start time.");
         LocalDate firstDate = input.startsAt().atZoneSameInstant(CAMPUS).toLocalDate();
         LocalDate lastDate = input.endsAt().minusNanos(1).atZoneSameInstant(CAMPUS).toLocalDate();
@@ -147,6 +148,7 @@ public class AcademicServiceImpl implements AcademicService {
             throw stale();
         }
         var mark = attendance.mark(session, principal.id()).orElseThrow(AcademicServiceImpl::missing);
+        if (academic.termClosed(session)) throw conflict("This term's attendance is archived.");
         if (!"SUBMITTED".equals(academic.session(session).orElseThrow(AcademicServiceImpl::missing).get("state"))) {
             throw conflict("Report a discrepancy after the instructor finalizes the register.");
         }
@@ -177,8 +179,13 @@ public class AcademicServiceImpl implements AcademicService {
         if (input.accepted() && (correction == null || correction.equals(report.get("original_mark")))) {
             throw badRequest("Select a corrected mark that differs from the original.");
         }
-        var mark = attendance.mark(session, student).orElseThrow(AcademicServiceImpl::missing);
-        if (!mark.get("revision").equals(report.get("mark_revision"))) throw stale();
+        if (academic.termClosed(session)) throw conflict("This term's attendance is archived.");
+        if (input.accepted()) {
+            var mark = attendance.mark(session, student).orElseThrow(AcademicServiceImpl::missing);
+            if (!mark.get("revision").equals(report.get("mark_revision"))) {
+                throw conflict("The mark was corrected after this report was filed. Review the current register and reject this report with an explanation.");
+            }
+        }
         attendance.decide(id, session, student, input, correction, principal.id());
     }
 

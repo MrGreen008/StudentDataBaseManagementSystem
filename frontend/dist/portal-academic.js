@@ -73,10 +73,11 @@ function academicPanels(dashboard, account) {
       'Exams':panel=>examsPanel(panel,account.role,{readOnly:true,selection})
     });
   });
-  if (!admin) academicSection(dashboard,'Student Attendance',content=>portalSubpanels(content,{
-    'Class register':facultyAttendancePanel,
-    'Discrepancy reports':panel=>attendancePanel(panel,api)
-  }));
+  academicSection(dashboard,'Student Attendance',content=>admin ? attendancePanel(content,api) :
+    portalSubpanels(content,{
+      'Class register':facultyAttendancePanel,
+      'Discrepancy reports':panel=>attendancePanel(panel,api)
+    }));
   academicSection(dashboard,'Staff availability',content=>staffAvailabilityPanel(content,account));
   academicSection(dashboard,'Academic bulletins',studentBulletinPanel);
 }
@@ -214,15 +215,16 @@ function timetablePanel(content, api, role) {
       ends:campusDateOf(row.starts_at)===campusDateOf(row.ends_at)
         ? studentTimeLabel.format(new Date(row.ends_at)) : campusLabel(row.ends_at),
       attendance: states[row.state], faculty_availability: availability[row.availability] || '—'}));
+    const canEdit = row => admin && !row.archived && !row.confirmed && row.state !== 'SUBMITTED';
     const choose = admin || faculty ? row => {
-      const open = admin && row.state !== 'SUBMITTED' ? edit : register;
+      const open = canEdit(row) ? edit : register;
       open(row).catch(error => { status.textContent = error.message; });
     } : null;
     renderTable(table, display, choose, {
       fields: ['course', 'cohort_code', 'starts', 'ends', 'room', 'instructor', 'attendance',
         'faculty_availability'],groupBy:row=>row.calendar_day,
-      actionLabel: row => admin ? (row.state==='SUBMITTED'?null:'Edit')
-        : row.state === 'CANCELLED' ? null : row.state === 'SUBMITTED' ? 'View register' : 'Open register',
+      actionLabel: row => canEdit(row) ? (row.state==='CANCELLED'?'Reschedule':'Edit')
+        : row.state === 'CANCELLED' ? null : admin || row.archived ? 'View register' : 'Open register',
       emptyMessage: 'No classes scheduled for this week.',adjustable:admin
     });
   }
@@ -256,101 +258,45 @@ function timetablePanel(content, api, role) {
       input.closest('label').firstChild.textContent = (key === 'start_time' ? 'Starts' : 'Ends') + ' (IST)';
     }
     if (row.state === 'SCHEDULED') {
-      const cancel = academicAction('Cancel class', async () => {
-        if (!window.confirm('Cancel this scheduled class?')) return;
-        await mutate(api + '/sessions/' + id + '/cancel', {revision: row.revision}, 'POST');
-        await load();
-        status.textContent = 'Class cancelled.';
-      });
-      area.append(cancel);
+      area.append(academicAction('View register', () => register(row)),cancelClass(row));
     }
     revealEditor(area);
   }
+  function cancelClass(row) {
+    return academicAction('Cancel class', async () => {
+      if (!window.confirm('Cancel this scheduled class?')) return;
+      await mutate(api + '/sessions/' + row.id + '/cancel', {revision: row.revision}, 'POST');
+      await load();
+      status.textContent = 'Class cancelled.';
+    });
+  }
   async function register(row) {
     const url = api + '/sessions/' + row.id + '/register';
-    const register = await request(url);
+    const record = await request(url);
+    if (faculty) {
+      const close = academicAction('Close register', () => area.replaceChildren());
+      showFacultyClassRegister(area,row,record,url,()=>register(row),()=>{});
+      area.append(close);
+      revealEditor(area);
+      return;
+    }
     area.replaceChildren(element('h4', row.course + ' register'), element('p', campusLabel(row.starts_at)));
     const close = academicAction('Close register', () => area.replaceChildren());
-    if (register.state === 'SUBMITTED' || register.archived) {
-      const result = area.appendChild(element('div'));
-      renderTable(result, register.students, null, {fields: ['student', 'mark']});
-    } else if (register.state === 'CANCELLED') {
+    if (record.state === 'CANCELLED') {
       area.append(element('p', 'This class has been cancelled.'));
-    } else if (!register.started || !register.students.length) {
-      area.append(element('p', !register.started ? 'Attendance opens when the class starts.' : 'No students enrolled for this class date.'));
+    } else if (record.students.length) {
+      const result = area.appendChild(element('div'));
+      renderTable(result, record.students, null, {fields: ['student', 'enrollment_number', 'mark']});
     } else {
-      liveRegister(area,register,url,async()=>{
-        await load();
-        status.textContent='Attendance finalized.';
-      });
+      area.append(element('p', 'No students on this register.'));
+    }
+    if (record.state === 'SCHEDULED' && !record.archived && !record.students.some(student=>student.mark)) {
+      area.append(cancelClass({...row,revision:record.revision}));
     }
     area.append(close);
     revealEditor(area);
   }
   return load;
-}
-
-function liveRegister(area,register,url,complete) {
-  const rows=element('div'), feedback=element('p');
-  rows.className='live-register';
-  feedback.setAttribute('role','status');
-  let pending=0, finalizing=false;
-  const finish=academicAction('Finalize register',async()=>{
-    finalizing=true;
-    try {
-      await mutate(url,{revision:register.revision,
-        marks:Object.fromEntries(register.students.map(student=>[student.student_id,student.mark]))});
-      await complete();
-    } finally {
-      finalizing=false;
-    }
-  });
-  function updateFinish() {
-    finish.disabled=pending>0 || finalizing || register.students.some(student=>!student.mark);
-  }
-  for (const student of register.students) {
-    const row=element('div'), studentMark=element('span'), controls=element('div');
-    controls.className='academic-toolbar';
-    row.append(element('strong',[student.enrollment_number,student.student].filter(Boolean).join(' · ')),studentMark,controls);
-    const buttons=academicMarkChoices.map(choice=>{
-      const button=element('button',choice.label);
-      button.type='button';
-      button.setAttribute('aria-label',choice.label+' · '+student.student);
-      button.addEventListener('click',async()=>{
-        const value=choice.value;
-        if (finalizing || student.mark===value) return;
-        pending++;
-        updateFinish();
-        buttons.forEach(item=>{item.disabled=true;});
-        feedback.textContent='';
-        try {
-          await mutate(url.replace(/\/register$/,'/marks/')+student.student_id,
-            {mark:value,revision:student.revision ?? null});
-          student.mark=value;
-          student.revision=student.revision==null?0:student.revision+1;
-          register.revision++;
-          draw();
-        } catch(error) {
-          feedback.textContent=error.message;
-        } finally {
-          pending--;
-          buttons.forEach(item=>{item.disabled=false;});
-          updateFinish();
-        }
-      });
-      return button;
-    });
-    function draw() {
-      studentMark.textContent=academicMarkChoices.find(choice=>choice.value===student.mark)?.label || 'Awaiting mark';
-      buttons.forEach((button,index)=>button.setAttribute('aria-pressed',String(academicMarkChoices[index].value===student.mark)));
-    }
-    draw();
-    controls.append(...buttons);
-    rows.append(row);
-  }
-  area.append(element('p','Each mark appears in the student portal as soon as it is saved. Finalize once everyone is marked.'),
-    rows,feedback,finish);
-  updateFinish();
 }
 
 function weeklySlotsPanel(content,api,selection={}) {

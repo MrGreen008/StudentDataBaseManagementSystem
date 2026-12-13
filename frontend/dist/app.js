@@ -14,7 +14,7 @@ const helpReplies = {
   admissions:'Use the Admission enquiry button. A verified office phone will be added before launch.',
   scholarships:'Scholarship announcements will appear in the public Campus Desk. Verified office contacts will be added before launch.',
   programmes:'Browse the BTech carousel and select a branch for its concept snapshot and proposed honours/minors.',
-  student:'Sign in to the student portal to view your academic profile. Certificate requests are planned for Release 4.'
+  student:'Sign in to the student portal to view your academic profile or open Student requests to request a bona fide certificate.'
 };
 helpToggle.addEventListener('click', () => { helpPanel.hidden = !helpPanel.hidden; helpToggle.setAttribute('aria-expanded', String(!helpPanel.hidden)); });
 document.querySelector('#help-close').addEventListener('click', () => { helpPanel.hidden = true; helpToggle.setAttribute('aria-expanded','false'); });

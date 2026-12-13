@@ -133,9 +133,12 @@ public class AcademicRepository {
     private static final String TIMETABLE = """
                 SELECT s.id,s.offering_code,o.name AS course,s.room,s.cohort_code,o.term_code,c.course_kind,s.weekly_slot_id,
                     s.starts_at,s.ends_at,s.state,s.revision,s.instructor_id,a.display_name AS instructor,
-                    v.state AS availability,v.updated_at AS availability_updated_at
+                    v.state AS availability,v.updated_at AS availability_updated_at,
+                    s.attendance_confirmed_at IS NOT NULL AS confirmed,
+                    t.attendance_closed_at IS NOT NULL AS archived
                 FROM academic_session s JOIN course_offering o ON o.code=s.offering_code
                 JOIN college_course c ON c.code=o.course_code
+                JOIN academic_term t ON t.code=o.term_code
                 JOIN portal_account a ON a.id=s.instructor_id
                 LEFT JOIN LATERAL (
                     SELECT state,updated_at FROM faculty_availability

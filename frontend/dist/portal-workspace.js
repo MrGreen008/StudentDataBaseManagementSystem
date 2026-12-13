@@ -74,13 +74,30 @@ function admissionEnquiriesPanel(content) {
   const labels = {NEW:'New',IN_REVIEW:'In review',RESOLVED:'Resolved'};
   const filters = element('div'), details = element('div'), table = element('div');
   const selection = {};
+  let rows = [];
   const refresh = academicAction('Refresh enquiries', load);
-  content.append(refresh, filters, details, table);
+  const orderLabel = element('label', 'Sort enquiries');
+  const order = element('select');
+  for (const [value, label] of [['newest','Newest first'],['oldest','Oldest first']]) {
+    const option = element('option', label);
+    option.value = value;
+    order.append(option);
+  }
+  orderLabel.append(order);
+  order.addEventListener('change', draw);
+  const toolbar = element('div');
+  toolbar.className = 'academic-toolbar';
+  toolbar.append(refresh, orderLabel);
+  content.append(toolbar, filters, details, table);
 
   async function load() {
-    const rows = await request(api);
-    details.replaceChildren();
-    directoryFilters(filters, rows, [{key:'status', label:'Status', labels}], selection, filtered=>{
+    rows = await request(api);
+    draw();
+  }
+
+  function draw() {
+    const ordered = order.value === 'oldest' ? [...rows].reverse() : rows;
+    directoryFilters(filters, ordered, [{key:'status', label:'Status', labels}], selection, filtered=>{
       details.replaceChildren();
       renderTable(table, filtered.map(row=>({...row, status_label:labels[row.status]})), open, {
         fields:['reference','created_at','full_name','programme_of_interest','status_label'],
@@ -101,7 +118,9 @@ function admissionEnquiriesPanel(content) {
     const actions = element('div');
     actions.className = 'academic-toolbar';
     details.replaceChildren(element('h4', row.full_name), contact,
-      element('h5', 'Message'), element('p', row.message), actions);
+      element('h5', 'Message'), element('p', row.message));
+    enquiryEmail(details, api + '/' + encodeURIComponent(row.reference) + '/replies', row.email);
+    details.append(actions);
     for (const [next, caption] of [['IN_REVIEW','Mark in review'],['RESOLVED','Mark resolved']]) {
       if (next === row.status) continue;
       actions.append(academicAction(caption, async ()=>{
@@ -116,9 +135,80 @@ function admissionEnquiriesPanel(content) {
       refresh.focus();
     }));
     revealEditor(details);
-    actions.querySelector('button').focus({preventScroll:true});
+    (details.querySelector('textarea') || actions.querySelector('button')).focus({preventScroll:true});
   }
   return load;
+}
+
+function enquiryEmail(details, url, recipient) {
+  const history = element('div');
+  details.append(element('h5', 'Email reply'));
+  if (!recipient) {
+    details.append(element('p', 'This applicant did not provide an email address. Use the phone number above to follow up.'));
+  } else {
+    const form = element('form');
+    const bodyLabel = element('label', 'Reply to ' + recipient);
+    const message = element('textarea');
+    message.name = 'message';
+    message.required = true;
+    message.maxLength = 5000;
+    message.rows = 5;
+    bodyLabel.append(message);
+    const fileLabel = element('label', 'Attach a PDF (optional, up to 5 MB)');
+    const file = element('input');
+    file.type = 'file';
+    file.name = 'file';
+    file.accept = 'application/pdf,.pdf';
+    fileLabel.append(file);
+    const send = element('button', 'Send email');
+    send.type = 'submit';
+    form.append(bodyLabel, fileLabel, send);
+    details.append(form);
+    let replyId = crypto.randomUUID();
+    form.addEventListener('submit', event=>{
+      event.preventDefault();
+      void submit(form, async ()=>{
+        if (!message.value.trim()) throw new Error('Write a reply before sending.');
+        if (file.files[0]?.size > 5 * 1024 * 1024) throw new Error('Choose a PDF of up to 5 MB.');
+        const body = new FormData();
+        body.set('id', replyId);
+        body.set('message', message.value);
+        if (file.files[0]) body.set('file', file.files[0]);
+        await csrf();
+        try {
+          await request(url, {method:'POST', headers:{[token.headerName]:token.token}, body});
+        } catch (error) {
+          await loadHistory();
+          throw error;
+        }
+        form.reset();
+        replyId = crypto.randomUUID();
+        await loadHistory();
+        status.textContent = 'Reply sent by email.';
+      });
+    });
+  }
+  details.append(element('h5', 'Reply history'), history);
+  async function loadHistory() {
+    try {
+      const replies = await request(url);
+      history.replaceChildren();
+      if (!replies.length) history.append(element('p', 'No replies yet.'));
+      for (const reply of replies) {
+        const entry = element('article');
+        const delivery = reply.delivery_status === 'SENT' ? 'Sent' : 'Delivery unconfirmed';
+        const timestamp = displayValue(reply.sent_at ? 'sent_at' : 'created_at', reply.sent_at || reply.created_at);
+        const body = element('p', reply.message);
+        body.style.whiteSpace = 'pre-wrap';
+        entry.append(element('strong', [delivery, timestamp, reply.author].filter(Boolean).join(' · ')), body);
+        if (reply.attachment_name) entry.append(element('p', 'Attachment: ' + reply.attachment_name));
+        history.append(entry);
+      }
+    } catch (error) {
+      history.replaceChildren(element('p', error.message));
+    }
+  }
+  void loadHistory();
 }
 function renderTable(container, rows, choose, {fields, actionLabel = 'Edit', emptyMessage = 'No records yet.',
     paginate = true, adjustable = false, groupBy, groupBeforeColumns = false} = {}) {
@@ -361,26 +451,18 @@ async function portalNoticeTools(container, account) {
     const fields=['title','summary','topic','event_on','audience','cohort_code','account_id','published','published_at','expires_at'];
     const id=row.id || crypto.randomUUID();
     const form=editor(fields,{audience:'STUDENT',published_at:new Date().toISOString(),...row},async body=>{
-      await mutate('/api/staff/portal-notices/'+id,{title:body.title,summary:body.summary,topic:body.topic,audience:body.audience,
+      const url = '/api/staff/portal-notices/' + id;
+      const notice = {title:body.title,summary:body.summary,topic:body.topic,audience:body.audience,
         eventOn:body.event_on || null,clearEventDate:!body.event_on,
         cohortCode:body.cohort_code || null,accountId:body.account_id || null,published:body.published,
-        publishedAt:new Date(body.published_at).toISOString(),expiresAt:body.expires_at?new Date(body.expires_at).toISOString():null});
+        publishedAt:new Date(body.published_at).toISOString(),expiresAt:body.expires_at?new Date(body.expires_at).toISOString():null};
       if(attachment.files.length) {
         await csrf();
-        const data=new FormData();data.append('file',attachment.files[0]);
-        const response=await fetch('/api/staff/portal-notices/'+id+'/attachment',
-          {method:'POST',headers:{[token.headerName]:token.token},body:data});
-        if(!response.ok) {
-          const problem=await response.json().catch(()=>({}));
-          throw new Error(problem.detail || 'Notice saved, but attachment upload failed.');
-        }
-        if(!admin && body.published) {
-          await mutate('/api/staff/portal-notices/'+id,{title:body.title,summary:body.summary,topic:body.topic,audience:body.audience,
-            eventOn:body.event_on || null,clearEventDate:!body.event_on,
-            cohortCode:body.cohort_code || null,accountId:null,published:true,
-            publishedAt:new Date(body.published_at).toISOString(),expiresAt:body.expires_at?new Date(body.expires_at).toISOString():null});
-        }
-      }
+        const data=new FormData();
+        data.append('notice',new Blob([JSON.stringify(notice)],{type:'application/json'}));
+        data.append('file',attachment.files[0]);
+        await request(url,{method:'PUT',headers:{[token.headerName]:token.token},body:data});
+      } else await mutate(url,notice);
       await load();
     });
     replaceWithSelect(form,'topic',Object.entries(noticeTopics).map(([value,label])=>({value,label})),row.topic || 'GENERAL');

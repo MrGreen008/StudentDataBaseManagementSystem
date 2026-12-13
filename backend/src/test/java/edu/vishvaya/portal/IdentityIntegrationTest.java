@@ -233,7 +233,7 @@ class IdentityIntegrationTest {
         assertEquals(204, call(facultyBrowser, "POST", "/api/auth/login",
                 "username=faculty.one&password=" + facultyPassword + "&portalRole=FACULTY",
                 "application/x-www-form-urlencoded", token(facultyBrowser)).statusCode());
-        AdmissionEnquiryHttpChecks.verify(this::call, browser, token(), facultyBrowser, token(facultyBrowser), jdbc, admin);
+        AdmissionEnquiryHttpChecks.verify(this::call, browser, token(), facultyBrowser, token(facultyBrowser), jdbc, admin, mail);
         college.save("faculty", java.util.Map.of("code", "f1", "name", "Synthetic faculty",
                 "account_id", teacher.id().toString(), "department_code", "cse", "active", true), admin);
         college.save("courses", java.util.Map.of("code", "cs101", "name", "Synthetic computing",
@@ -248,6 +248,7 @@ class IdentityIntegrationTest {
         assertEquals(1, college.faculty(teacher.id()).size());
         assertTrue(college.faculty(student).isEmpty());
         academicScheduling(student, teacher.id());
+        AttendanceReviewHttpChecks.verify(this::call, browser, token(), facultyBrowser, token(facultyBrowser), jdbc, student, teacher.id());
         examPublication(student, teacher.id());
         assignment.put("active", false);
         college.save("assignments", assignment, admin);
@@ -299,9 +300,8 @@ class IdentityIntegrationTest {
         var cohortNotice = new edu.vishvaya.portal.api.PortalNoticeRequest("Synthetic faculty notice",
                 "Students in the assigned cohort only", "STUDENT", "2026", null,
                 true, now.minusMinutes(1), now.plusDays(1));
-        portalNotices.save(facultyNotice, cohortNotice, teacher.id());
-        documents.upload(facultyNotice, attachment, teacher.id());
-        portalNotices.save(facultyNotice, cohortNotice, teacher.id());
+        PortalNoticeAttachmentHttpChecks.submit(this::call, browser, token(), facultyBrowser, token(facultyBrowser),
+                facultyNotice, new String(pdf, java.nio.charset.StandardCharsets.US_ASCII), now.minusMinutes(1));
         assertFalse(portalNotices.inbox(student).stream().anyMatch(row -> row.get("id").equals(facultyNotice)));
         long revision=((Number)portalNotices.managed(admin).stream().filter(row->row.get("id").equals(facultyNotice))
                 .findFirst().orElseThrow().get("revision")).longValue();
