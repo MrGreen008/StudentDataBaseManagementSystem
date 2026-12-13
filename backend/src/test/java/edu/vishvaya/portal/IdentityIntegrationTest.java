@@ -320,7 +320,7 @@ class IdentityIntegrationTest {
         assertEquals(404, call(facultyBrowser, "GET", cohortPdf, "", null, null).statusCode());
         assertThrows(ResponseStatusException.class, () -> documents.upload(facultyNotice, attachment, teacher.id()));
         assertThrows(ResponseStatusException.class, () -> portalNotices.save(facultyNotice, cohortNotice, teacher.id()));
-        recurringSchedule(admin,teacher.id());
+        recurringSchedule(admin,teacher.id(),facultyBrowser);
         for (String audience : List.of("STUDENT", "ADMIN")) {
             String title = audience.equals("STUDENT") ? "Synthetic holiday" : "Private administrator date";
             portalNotices.save(UUID.randomUUID(), new edu.vishvaya.portal.api.PortalNoticeRequest(title,
@@ -400,21 +400,40 @@ class IdentityIntegrationTest {
         assertTrue(call(browser,"GET",makeup+"/roster","",null,null).body().contains(student.toString()));
     }
 
-    private void recurringSchedule(UUID admin,UUID teacher) throws Exception {
+    private void recurringSchedule(UUID admin,UUID teacher,HttpClient facultyBrowser) throws Exception {
         var today=java.time.LocalDate.now(java.time.ZoneId.of("Asia/Kolkata"));
         college.save("terms",java.util.Map.of("code","t2","name","Future demo term","semester_number",2,
                 "starts_on",today.plusDays(1).toString(),"ends_on",today.plusDays(35).toString(),"active",true),admin);
         college.save("offerings",java.util.Map.of("code","o2","name","Future computing","course_code","cs101",
                 "cohort_code","2026","term_code","t2","active",true),admin);
-        college.save("assignments",java.util.Map.of("code","a2","name","Future assignment","faculty_code","f1",
-                "offering_code","o2","active",true),admin);
+        String facultyRequests = "/api/faculty/teaching-requests";
+        String adminRequests = "/api/admin/teaching-requests";
+        String submission = "{\"offeringCode\":\"o2\"}";
+        String facultyCsrf = token(facultyBrowser), csrf = token();
+        assertEquals(403,call(facultyBrowser,"GET",adminRequests,"",null,null).statusCode());
+        assertEquals(403,call(browser,"GET",facultyRequests,"",null,null).statusCode());
+        assertTrue(call(facultyBrowser,"GET",facultyRequests+"/choices","",null,null).body().contains("\"o2\""));
+        assertEquals(403,call(facultyBrowser,"POST",facultyRequests,submission,"application/json",null).statusCode());
+        assertEquals(201,call(facultyBrowser,"POST",facultyRequests,submission,"application/json",facultyCsrf).statusCode());
+        assertEquals(409,call(facultyBrowser,"POST",facultyRequests,submission,"application/json",facultyCsrf).statusCode());
+        UUID review = jdbc.queryForObject("SELECT id FROM teaching_request WHERE faculty_id=? AND status='PENDING'",
+                UUID.class,teacher);
+        assertTrue(call(browser,"GET",adminRequests,"",null,null).body().contains(review.toString()));
+        assertTrue(college.faculty(teacher).isEmpty());
+        assertEquals(204,call(browser,"PUT",adminRequests+"/"+review,"{\"approve\":false}","application/json",csrf).statusCode());
+        assertTrue(call(facultyBrowser,"GET",facultyRequests,"",null,null).body().contains("DECLINED"));
+        assertEquals(201,call(facultyBrowser,"POST",facultyRequests,submission,"application/json",facultyCsrf).statusCode());
+        UUID approval = jdbc.queryForObject("SELECT id FROM teaching_request WHERE faculty_id=? AND status='PENDING'",
+                UUID.class,teacher);
+        assertEquals(204,call(browser,"PUT",adminRequests+"/"+approval,"{\"approve\":true}","application/json",csrf).statusCode());
+        assertEquals(409,call(browser,"PUT",adminRequests+"/"+approval,"{\"approve\":false}","application/json",csrf).statusCode());
+        assertTrue(call(facultyBrowser,"GET","/api/faculty/dashboard","",null,null).body().contains("\"o2\""));
         UUID slot=UUID.randomUUID();
         String path="/api/admin/academic/weekly-slots/";
         String body="""
                 {"offeringCode":"o2","instructorId":"%s","weekday":1,"startTime":"09:00",
                     "endTime":"10:00","room":"Synthetic weekly room","active":true}
                 """.formatted(teacher);
-        String csrf=token();
         assertEquals(204,call(browser,"PUT",path+slot,body,"application/json",csrf).statusCode());
         assertEquals(409,call(browser,"PUT",path+UUID.randomUUID(),body,"application/json",csrf).statusCode());
         assertTrue(jdbc.queryForObject("SELECT count(*) FROM academic_session WHERE weekly_slot_id=?",Long.class,slot)>1);

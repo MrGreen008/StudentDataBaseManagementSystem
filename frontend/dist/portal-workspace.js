@@ -27,6 +27,7 @@ function setPortalRole(role) {
     'Staff access requests are reviewed by the portal owner. Sign-in credentials are emailed after approval.';
   const service=document.querySelector('#self-service');
   if(service) {service.hidden=true;service.replaceChildren();}
+  document.querySelector('#sign-in-view').hidden=false;
 }
 document.querySelectorAll('[data-role]').forEach(button =>
   button.addEventListener('click', () => setPortalRole(button.dataset.role)));

@@ -224,6 +224,7 @@ async function loadDashboard(account) {
   else await overviewPanel(dashboard, account);
   if (account.role === 'ADMIN') {
     await collegeTools(dashboard);
+    academicSection(dashboard,'Teaching requests',content=>teachingRequestsPanel(content,true));
     academicSection(dashboard,'Accounts',content=>portalSubpanels(content,{
       'Account directory':panel=>accountTools(panel,account),
       'Course enrollments':panel=>enrollmentPanel(panel,'/api/admin/academic',true)
@@ -235,6 +236,7 @@ async function loadDashboard(account) {
   } else {
     academicSection(dashboard,'My profile',facultyProfilePanel);
     academicSection(dashboard,'My Teaching',facultyTeachingPanel);
+    academicSection(dashboard,'Teaching requests',content=>teachingRequestsPanel(content,false));
   }
   if (account.role === 'ADMIN') await noticeTools(dashboard);
   if (account.role === 'ADMIN' || account.role === 'FACULTY') await portalNoticeTools(dashboard, account);
@@ -247,7 +249,7 @@ async function loadDashboard(account) {
     navigation.setAttribute('aria-label', 'Portal sections');
     const sectionIcons = {
       Overview:'speedometer2', 'My profile':'person-circle', 'My academic profile':'mortarboard',
-      'My Teaching':'easel2', 'College setup':'building-gear', Accounts:'people',
+      'My Teaching':'easel2', 'Teaching requests':'person-plus', 'College setup':'building-gear', Accounts:'people',
       'Access requests':'person-check', 'Public announcements':'megaphone', 'Portal notices':'bell',
       Timetable:'calendar-week', Attendance:'calendar-check', 'Student Attendance':'calendar-check',
       'Staff availability':'clock', 'Faculty availability':'clock', 'Academic bulletin':'journal-text',
@@ -284,9 +286,10 @@ async function collegeTools(container) {
   section.append(element('h3', 'College setup'));
   const schema = await request('/api/admin/setup');
   const select = element('select');
+  const labels = {faculty:'Faculty profiles',assignments:'Teaching assignments',offerings:'Course offerings'};
   select.setAttribute('aria-label', 'College record type');
   Object.keys(schema).forEach(key => {
-    const option = element('option', key);
+    const option = element('option', labels[key] || fieldLabel(key));
     option.value = key;
     select.append(option);
   });
@@ -300,14 +303,22 @@ async function collegeTools(container) {
     if(archive.open) loadArchive().catch(error=>{status.textContent=error.message;});
   });
   const newRecord = element('button', 'Add record');
+  const instructions = element('p');
   newRecord.type = 'button';
   let editRecord;
   async function load() {
     const type = select.value;
+    instructions.textContent = ({
+      faculty:'Link an approved faculty account to its home department.',
+      assignments:'Assign an active faculty profile to a course offering. The offering identifies the subject, cohort, and term.',
+      offerings:'Create a course offering by choosing the subject, cohort, and term.'
+    })[type] || '';
+    instructions.hidden = !instructions.textContent;
+    newRecord.textContent = ({faculty:'Add faculty profile',assignments:'Assign faculty',offerings:'Add course offering'})[type] || 'Add record';
     archive.hidden=type!=='terms';
     if(archive.hidden) archive.open=false;
     async function edit(row = {}) {
-      const heading = element('h4', row.code ? 'Edit ' + row.name : 'Add ' + type);
+      const heading = element('h4', row.code ? 'Edit ' + row.name : newRecord.textContent);
       const form = editor(schema[type], row, async body => {
         await mutate('/api/admin/setup/' + type, body);
         await load();
@@ -330,7 +341,7 @@ async function collegeTools(container) {
   const toolbar=element('div');
   toolbar.className='academic-toolbar';
   toolbar.append(select,newRecord);
-  section.append(toolbar,formArea,list,archive);
+  section.append(toolbar,instructions,formArea,list,archive);
   container.append(section);
   section.refresh=load;
   await load();

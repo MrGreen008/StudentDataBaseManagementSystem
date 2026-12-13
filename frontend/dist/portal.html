@@ -3,6 +3,7 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Sign in · Vishvaya</title>
+  <link rel="icon" href="/images/favicon.svg" type="image/svg+xml">
   <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-yEPZ7jP9S0QKiUQ0m3jjsO4ProIW7wvR9gXkI7JOGa2XVsw53Yke2bsdkBbjmmiX" crossorigin="anonymous">
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.13.1/font/bootstrap-icons.min.css">
   <link rel="stylesheet" href="/portal.css">
@@ -44,6 +45,7 @@
       <button type="button" data-role="FACULTY">Faculty</button>
       <button type="button" data-role="ADMIN">Administration</button>
     </nav>
+    <div id="sign-in-view">
     <form id="login">
       <h2>Sign in</h2>
       <label>Username or email<input name="username" autocomplete="username" required maxlength="254"></label>
@@ -52,9 +54,10 @@
     </form>
     <div class="login-actions"><button id="open-register" type="button">New here? Register</button>
       <button id="open-recovery" type="button">Forgot password?</button></div>
-    <section id="self-service" hidden></section>
     <p id="demo-registration-note" class="login-help">Students can register for demo access. Staff access requests require approval.</p>
     <p class="login-help">Use the account provided by your college administrator. For password resets, contact your administrator.</p>
+    </div>
+    <section id="self-service" hidden></section>
     </div></section>
     <section id="account" hidden>
       <div class="account-intro">
